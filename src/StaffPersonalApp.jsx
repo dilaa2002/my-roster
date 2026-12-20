@@ -1,0 +1,395 @@
+import { useEffect, useState } from 'react';
+import {
+  BarChart3, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, Copy,
+  Download, KeyRound, Lock, MapPin, Plus, Settings, ShieldCheck, Sparkles, Upload,
+  User, X
+} from 'lucide-react';
+
+const BRANCHES = ['Dhalugama', 'Kelaniya', 'Jude Place'];
+const KEYS = {
+  pin: 'staff_self_pin_v1',
+  profile: 'staff_self_profile_v1',
+  roster: 'staff_self_roster_v1',
+  session: 'staff_self_unlocked_v1'
+};
+const DEFAULT_PROFILE = { name: 'My Name', role: 'Staff', defaultBranch: BRANCHES[0] };
+const today = () => new Date().toLocaleDateString('en-CA');
+const hoursBetween = (start, end) => {
+  if (!start || !end) return 0;
+  const [sh, sm] = start.split(':').map(Number);
+  const [eh, em] = end.split(':').map(Number);
+  let endMinutes = eh * 60 + em;
+  const startMinutes = sh * 60 + sm;
+  if (endMinutes < startMinutes) endMinutes += 1440;
+  return Math.max(0, (endMinutes - startMinutes) / 60);
+};
+const formatHours = (hours) => {
+  const minutes = Math.round(hours * 60);
+  return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+};
+const formatTime = (time) => {
+  if (!time) return '';
+  const [hour, minute] = time.split(':').map(Number);
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${hour >= 12 ? 'PM' : 'AM'}`;
+};
+const shiftDate = (date, offset) => {
+  const [year, month, day] = date.split('-').map(Number);
+  const next = new Date(Date.UTC(year, month - 1, day + offset));
+  return next.toISOString().slice(0, 10);
+};
+const readStored = (key, fallback) => {
+  try {
+    return JSON.parse(localStorage.getItem(key) || 'null') || fallback;
+  } catch {
+    return fallback;
+  }
+};
+
+export default function StaffPersonalApp() {
+  const [pin, setPin] = useState(() => localStorage.getItem(KEYS.pin) || '1111');
+  const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem(KEYS.session) === '1');
+  const [pinInput, setPinInput] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [profile, setProfile] = useState(() => readStored(KEYS.profile, DEFAULT_PROFILE));
+  const [roster, setRoster] = useState(() => readStored(KEYS.roster, {}));
+  const [activeTab, setActiveTab] = useState('roster');
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [selectedMonth, setSelectedMonth] = useState(() => today().slice(0, 7));
+  const [secondShiftOpen, setSecondShiftOpen] = useState(false);
+  const [newPin, setNewPin] = useState('');
+  const [toast, setToast] = useState('');
+
+  const notify = (message) => {
+    setToast(message);
+    window.setTimeout(() => setToast(''), 2500);
+  };
+  useEffect(() => localStorage.setItem(KEYS.profile, JSON.stringify(profile)), [profile]);
+  useEffect(() => {
+    try {
+      localStorage.setItem(KEYS.roster, JSON.stringify(roster));
+    } catch {
+      window.alert('Local storage limit reached.');
+    }
+  }, [roster]);
+  useEffect(() => {
+    const record = roster[selectedDate];
+    setSecondShiftOpen(Boolean(record?.s2In || record?.s2Out));
+  }, [selectedDate, roster]);
+
+  const rawShift = roster[selectedDate] || {};
+  const defaultBranch = rawShift.branch || profile.defaultBranch || BRANCHES[0];
+  const shift = {
+    branch: defaultBranch,
+    s1Branch: rawShift.s1Branch || defaultBranch,
+    s2Branch: rawShift.s2Branch || rawShift.s1Branch || defaultBranch,
+    s1In: rawShift.s1In || '',
+    s1Out: rawShift.s1Out || '',
+    s2In: rawShift.s2In || '',
+    s2Out: rawShift.s2Out || '',
+    isOff: Boolean(rawShift.isOff)
+  };
+  const saveShift = (next) => setRoster((previous) => ({ ...previous, [selectedDate]: next }));
+  const updateShift = (field, value) => {
+    const next = { ...shift, [field]: value };
+    if (field === 's1Branch') next.branch = value;
+    if (['s1In', 's1Out', 's2In', 's2Out'].includes(field) && value) next.isOff = false;
+    saveShift(next);
+  };
+  const setPreset = (preset) => {
+    if (preset === 'full') {
+      setSecondShiftOpen(false);
+      saveShift({ ...shift, s1In: '05:30', s1Out: '21:00', s2In: '', s2Out: '', s2Branch: shift.s1Branch, isOff: false });
+      notify('Full Shift apply වුණා.');
+    } else if (preset === 'split') {
+      setSecondShiftOpen(true);
+      saveShift({ ...shift, s1In: '05:30', s1Out: '13:00', s2In: '16:00', s2Out: '21:00', isOff: false });
+      notify('3h Break shift apply වුණා.');
+    } else {
+      setSecondShiftOpen(false);
+      saveShift({ ...shift, s1In: '', s1Out: '', s2In: '', s2Out: '', isOff: true });
+      notify('OFF Day mark වුණා.');
+    }
+  };
+
+  const monthlySummary = (() => {
+    let workedDays = 0;
+    let offDays = 0;
+    let totalHours = 0;
+    let totalOt = 0;
+    const logs = [];
+    Object.keys(roster).filter((date) => date.startsWith(selectedMonth)).sort().forEach((date) => {
+      const record = roster[date];
+      const branch = record.branch || profile.defaultBranch || BRANCHES[0];
+      const s1Branch = record.s1Branch || branch;
+      const s2Branch = record.s2Branch || s1Branch;
+      if (record.isOff) {
+        offDays += 1;
+        logs.push({ date, isOff: true, branch, sessions: [], total: 0, ot: 0 });
+        return;
+      }
+      const first = hoursBetween(record.s1In, record.s1Out);
+      const second = hoursBetween(record.s2In, record.s2Out);
+      const total = first + second;
+      if (!total) return;
+      workedDays += 1;
+      totalHours += total;
+      const ot = Math.max(0, total - 8);
+      totalOt += ot;
+      const sessions = [];
+      if (record.s1In && record.s1Out) sessions.push(`S1 (${s1Branch}): ${formatTime(record.s1In)} - ${formatTime(record.s1Out)}`);
+      if (record.s2In && record.s2Out) sessions.push(`S2 (${s2Branch}): ${formatTime(record.s2In)} - ${formatTime(record.s2Out)}`);
+      logs.push({
+        date,
+        isOff: false,
+        branch: record.s2In && record.s2Out && s1Branch !== s2Branch ? `${s1Branch} / ${s2Branch}` : s1Branch,
+        sessions,
+        total,
+        ot
+      });
+    });
+    return { workedDays, offDays, totalHours, totalOt, logs };
+  })();
+  const firstHours = shift.isOff ? 0 : hoursBetween(shift.s1In, shift.s1Out);
+  const secondHours = shift.isOff ? 0 : hoursBetween(shift.s2In, shift.s2Out);
+  const dayTotal = firstHours + secondHours;
+  const breakHours = shift.s1Out && shift.s2In ? hoursBetween(shift.s1Out, shift.s2In) : 0;
+
+  const reportText = () => [
+    `📊 *MY MONTHLY REPORT (${selectedMonth})*`,
+    `👤 ${profile.name} (${profile.role})`,
+    `✅ Worked Days: *${monthlySummary.workedDays}*`,
+    `🔴 OFF Days: *${monthlySummary.offDays}*`,
+    `⏱️ Total Hours: *${formatHours(monthlySummary.totalHours)}*`,
+    `⚡ OT Hours: *${formatHours(monthlySummary.totalOt)}*`,
+    '',
+    ...monthlySummary.logs.map((log) => log.isOff
+      ? `• ${log.date} (${log.branch}) — 🔴 OFF`
+      : `• ${log.date} (${log.branch}) — *${formatHours(log.total)}*${log.ot > 0 ? ` (+${formatHours(log.ot)} OT)` : ''}`)
+  ].join('\n');
+  const copyReport = async () => {
+    try {
+      await navigator.clipboard.writeText(reportText());
+      notify('Report copy වුණා.');
+    } catch {
+      window.alert('Copy කරන්න බැරි වුණා.');
+    }
+  };
+  const downloadPng = () => {
+    const width = 720;
+    const rowHeight = 64;
+    const height = Math.max(760, 320 + monthlySummary.logs.length * (rowHeight + 10));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      window.alert('PNG එක සකස් කරන්න බැරි වුණා.');
+      return;
+    }
+    context.fillStyle = '#060a10';
+    context.fillRect(0, 0, width, height);
+    const gradient = context.createLinearGradient(0, 0, width, 0);
+    gradient.addColorStop(0, '#10b981');
+    gradient.addColorStop(1, '#38bdf8');
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, width, 12);
+    context.fillStyle = '#34d399';
+    context.font = 'bold 30px sans-serif';
+    context.fillText(`${profile.name.toUpperCase()} — PERSONAL REPORT`, 32, 64);
+    context.fillStyle = '#cbd5e1';
+    context.font = 'bold 20px sans-serif';
+    context.fillText(`Month: ${selectedMonth}  •  Role: ${profile.role}  •  Local Only`, 32, 100);
+    const stats = [
+      ['WORKED DAYS', `${monthlySummary.workedDays} Days`],
+      ['OFF DAYS', `${monthlySummary.offDays} Days`],
+      ['TOTAL HOURS', formatHours(monthlySummary.totalHours)],
+      ['OT HOURS', formatHours(monthlySummary.totalOt)]
+    ];
+    const cardWidth = (width - 80) / 2;
+    stats.forEach(([label, value], index) => {
+      const x = 32 + (index % 2) * (cardWidth + 16);
+      const y = 126 + Math.floor(index / 2) * 76;
+      context.fillStyle = '#0f172a';
+      context.fillRect(x, y, cardWidth, 64);
+      context.fillStyle = '#94a3b8';
+      context.font = 'bold 14px sans-serif';
+      context.fillText(label, x + 14, y + 24);
+      context.fillStyle = '#f8fafc';
+      context.font = 'bold 22px sans-serif';
+      context.fillText(value, x + 14, y + 50);
+    });
+    let y = 298;
+    monthlySummary.logs.forEach((log) => {
+      context.fillStyle = '#0b1220';
+      context.fillRect(32, y, width - 64, rowHeight);
+      context.fillStyle = '#fff';
+      context.font = 'bold 20px sans-serif';
+      context.fillText(`${log.date}  •  ${log.branch}`, 46, y + 28);
+      context.fillStyle = log.isOff ? '#fda4af' : '#34d399';
+      context.textAlign = 'right';
+      context.fillText(log.isOff ? 'OFF' : `${formatHours(log.total)}${log.ot > 0 ? ` (+${formatHours(log.ot)} OT)` : ''}`, width - 46, y + 38);
+      context.textAlign = 'left';
+      y += rowHeight + 10;
+    });
+    const link = document.createElement('a');
+    link.download = `MyReport-${selectedMonth}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+    notify('PNG download වුණා.');
+  };
+  const exportBackup = () => {
+    const blob = new Blob([JSON.stringify({ version: 1, localOnly: true, profile, rosterData: roster }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.download = `MyRoster-Backup-${today()}.json`;
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify('Backup export වුණා.');
+  };
+  const importBackup = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        if (parsed.profile && typeof parsed.profile === 'object') setProfile({ ...DEFAULT_PROFILE, ...parsed.profile });
+        if (parsed.rosterData && typeof parsed.rosterData === 'object' && !Array.isArray(parsed.rosterData)) setRoster(parsed.rosterData);
+        notify('Backup restore වුණා.');
+      } catch {
+        window.alert('Invalid backup file.');
+      } finally {
+        event.target.value = '';
+      }
+    };
+    reader.readAsText(file);
+  };
+  const savePin = () => {
+    const clean = newPin.trim();
+    if (clean.length < 4) {
+      window.alert('PIN එක අඩුම තරමේ අංක 4ක් වත් තියෙන්න ඕනේ.');
+      return;
+    }
+    setPin(clean);
+    localStorage.setItem(KEYS.pin, clean);
+    setNewPin('');
+    notify('PIN update වුණා.');
+  };
+  const unlock = (event) => {
+    event.preventDefault();
+    if (pinInput.trim() === pin) {
+      setUnlocked(true);
+      sessionStorage.setItem(KEYS.session, '1');
+      setPinInput('');
+      setPinError('');
+    } else {
+      setPinError('PIN එක වැරදියි.');
+    }
+  };
+  const lock = () => {
+    setUnlocked(false);
+    sessionStorage.removeItem(KEYS.session);
+    setPinInput('');
+  };
+
+  if (!unlocked) {
+    return (
+      <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-950/50 via-slate-950 to-slate-950 text-slate-100 flex items-center justify-center p-4">
+        <form onSubmit={unlock} className="w-full max-w-sm bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 shadow-2xl shadow-emerald-950/40 rounded-3xl p-7 space-y-5">
+          <div className="text-center space-y-2">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400/20 to-sky-400/10 border border-emerald-400/30 text-emerald-300 flex items-center justify-center mx-auto"><Lock className="w-7 h-7" /></div>
+            <h1 className="text-lg font-extrabold text-white">{profile.name}</h1>
+            <p className="text-xs text-slate-400">Personal Roster • Offline Local Vault</p>
+          </div>
+          <div className="space-y-1.5">
+            <input type="password" inputMode="numeric" value={pinInput} onChange={(event) => setPinInput(event.target.value)} placeholder="PIN ඇතුළත් කරන්න (Default: 1111)" className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 outline-none rounded-2xl px-4 py-3 text-sm text-center tracking-[0.25em] text-white" required />
+            {pinError && <p className="text-xs text-rose-400 font-semibold text-center">{pinError}</p>}
+          </div>
+          <button type="submit" className="w-full bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-extrabold py-3 rounded-2xl text-sm">Unlock Roster</button>
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /><span>Device එකේම සුරැකේ • Cloud sync නැත</span></div>
+        </form>
+      </div>
+    );
+  }
+
+  const inputClass = 'w-full bg-slate-950 border border-slate-800 focus:border-emerald-400 outline-none rounded-2xl px-3 py-2.5 text-xs font-semibold text-white';
+  const branchSelect = (field, value) => (
+    <div className="flex items-center gap-1.5 bg-slate-950 border border-slate-800 rounded-xl px-2 py-1">
+      <MapPin className="w-3.5 h-3.5 text-emerald-400" />
+      <select value={value} onChange={(event) => updateShift(field, event.target.value)} className="bg-transparent text-xs font-semibold text-slate-200 outline-none">
+        {BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}
+      </select>
+    </div>
+  );
+  const timeField = (label, field, value, accent = 'emerald') => (
+    <div className="space-y-1">
+      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">{label}</label>
+      <input type="time" value={value} onChange={(event) => updateShift(field, event.target.value)} className={`${inputClass} ${accent === 'amber' ? 'focus:border-amber-400' : 'focus:border-emerald-400'}`} />
+    </div>
+  );
+  const tabClass = (tab, selectedColor) => `flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[10px] font-extrabold transition ${activeTab === tab ? `${selectedColor} bg-white/5` : 'text-slate-400 hover:text-slate-200'}`;
+
+  return (
+    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 text-slate-100 pb-28">
+      <header className="sticky top-0 z-20 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3.5">
+        <div className="max-w-lg mx-auto flex items-center justify-between">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 text-slate-950 font-black text-sm flex items-center justify-center">{(profile.name || 'U').slice(0, 1).toUpperCase()}</div>
+            <div><h1 className="text-sm font-extrabold text-white">{profile.name}</h1><p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1"><Sparkles className="w-3 h-3" />{profile.role} • Local Vault</p></div>
+          </div>
+          <button type="button" onClick={lock} className="text-xs bg-slate-900 border border-slate-700 text-amber-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />Lock</button>
+        </div>
+      </header>
+      {toast && <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 bg-emerald-400 text-slate-950 text-xs font-extrabold px-4 py-2 rounded-full shadow-xl flex items-center gap-1.5"><Check className="w-3.5 h-3.5" />{toast}</div>}
+      <main className="max-w-lg mx-auto p-4 space-y-4">
+        {activeTab === 'roster' && <>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-4 shadow-xl">
+            <div className="flex items-center justify-between gap-2">
+              <button type="button" onClick={() => setSelectedDate((date) => shiftDate(date, -1))} aria-label="Previous day" className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300"><ChevronLeft className="w-4 h-4" /></button>
+              <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-3 py-1.5"><Calendar className="w-4 h-4 text-emerald-400" /><input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="bg-transparent text-sm font-semibold text-white outline-none" /></div>
+              <button type="button" onClick={() => setSelectedDate((date) => shiftDate(date, 1))} aria-label="Next day" className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300"><ChevronRight className="w-4 h-4" /></button>
+            </div>
+            <div className="bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-400/25 rounded-2xl p-3.5 flex items-center justify-between">
+              <div><p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">{shift.isOff ? 'Status' : 'Day Total'}</p><p className="text-lg font-black text-emerald-300">{shift.isOff ? 'OFF DAY' : formatHours(dayTotal)}</p></div>
+              {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(Math.max(0, dayTotal - 8))}</p></div>}
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              <button type="button" onClick={() => setPreset('full')} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-bold py-2.5 rounded-2xl">Full Shift</button>
+              <button type="button" onClick={() => setPreset('split')} className="bg-slate-950 border border-slate-800 text-amber-200 text-xs font-bold py-2.5 rounded-2xl">3h Break</button>
+              <button type="button" onClick={() => setPreset('off')} className="bg-rose-950/60 border border-rose-900/70 text-rose-300 text-xs font-bold py-2.5 rounded-2xl">Mark OFF</button>
+            </div>
+          </section>
+          {!shift.isOff && <div className="space-y-3">
+            <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2"><span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /><span className="text-xs font-extrabold text-emerald-300">Session 1</span>{firstHours > 0 && <span className="text-[11px] bg-emerald-500/15 text-emerald-300 px-2 py-0.5 rounded-full font-bold">{formatHours(firstHours)}</span>}</div>{branchSelect('s1Branch', shift.s1Branch)}</div>
+              <div className="grid grid-cols-2 gap-2.5">{timeField('In', 's1In', shift.s1In)}{timeField('Out', 's1Out', shift.s1Out)}</div>
+            </section>
+            {!secondShiftOpen && !shift.s2In && !shift.s2Out ? <button type="button" onClick={() => setSecondShiftOpen(true)} className="w-full bg-slate-900/60 border border-dashed border-slate-700 text-amber-300 text-xs font-bold py-3.5 rounded-3xl flex items-center justify-center gap-1.5"><Plus className="w-4 h-4" />Add Second Shift</button> : (
+              <section className="bg-slate-900/75 border border-amber-500/30 rounded-3xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-1.5"><Coffee className="w-4 h-4 text-amber-300" /><span className="text-xs font-extrabold text-amber-300">Session 2</span>{breakHours > 0 && <span className="text-[11px] bg-amber-500/15 text-amber-200 px-2 py-0.5 rounded-full font-bold">Break {formatHours(breakHours)}</span>}</div><div className="flex items-center gap-2">{branchSelect('s2Branch', shift.s2Branch)}<button type="button" onClick={() => { setSecondShiftOpen(false); saveShift({ ...shift, s2Branch: shift.s1Branch, s2In: '', s2Out: '' }); }} className="text-xs text-rose-400 flex items-center gap-0.5 font-bold"><X className="w-3.5 h-3.5" />Remove</button></div></div>
+                <div className="grid grid-cols-2 gap-2.5">{timeField('In', 's2In', shift.s2In, 'amber')}{timeField('Out', 's2Out', shift.s2Out, 'amber')}</div>
+              </section>
+            )}
+          </div>}
+        </>}
+        {activeTab === 'report' && <div className="space-y-3.5">
+          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 flex items-center justify-between"><span className="text-xs font-extrabold text-slate-200">මාසය තෝරන්න</span><input type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="bg-slate-950 border border-slate-800 rounded-2xl px-3 py-2 text-sm font-semibold text-white outline-none" /></div>
+          <div className="grid grid-cols-2 gap-2.5">{[['Worked Days', monthlySummary.workedDays, 'text-white'], ['OFF Days', monthlySummary.offDays, 'text-rose-400'], ['Total Hours', formatHours(monthlySummary.totalHours), 'text-emerald-400'], ['OT Hours', formatHours(monthlySummary.totalOt), 'text-amber-300']].map(([label, value, color]) => <div key={label} className="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-4"><p className="text-[11px] text-slate-400 font-semibold">{label}</p><p className={`text-xl font-black mt-0.5 ${color}`}>{value}</p></div>)}</div>
+          <div className="grid grid-cols-2 gap-2.5"><button type="button" onClick={copyReport} className="bg-slate-900 border border-sky-500/30 text-sky-300 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Copy className="w-4 h-4" />Copy Report</button><button type="button" onClick={downloadPng} className="bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Save PNG</button></div>
+          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>{!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}</div></div>)}</div>
+        </div>}
+        {activeTab === 'settings' && <div className="space-y-3.5">
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><User className="w-4 h-4 text-emerald-400" />Profile Settings</h2><input type="text" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} placeholder="නම" className={inputClass} /><select value={profile.defaultBranch} onChange={(event) => setProfile({ ...profile, defaultBranch: event.target.value })} className={inputClass}>{BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}</select></section>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-amber-400" />Change PIN</h2><div className="flex gap-2"><input type="password" inputMode="numeric" value={newPin} onChange={(event) => setNewPin(event.target.value)} placeholder="New PIN (min 4)" className={`flex-1 ${inputClass}`} /><button type="button" onClick={savePin} className="bg-emerald-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Check className="w-3.5 h-3.5" />Save</button></div></section>
+          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 grid grid-cols-2 gap-2.5"><button type="button" onClick={exportBackup} className="bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Export JSON</button><label className="bg-slate-950 border border-sky-500/30 text-sky-300 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Import JSON<input type="file" accept="application/json,.json" onChange={importBackup} className="hidden" /></label></div>
+        </div>}
+      </main>
+      <nav className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800/90 rounded-2xl shadow-2xl flex justify-around py-2 px-1">
+        <button type="button" onClick={() => setActiveTab('roster')} className={tabClass('roster', 'text-emerald-400')}><Clock className="w-5 h-5" />Roster</button>
+        <button type="button" onClick={() => setActiveTab('report')} className={tabClass('report', 'text-sky-400')}><BarChart3 className="w-5 h-5" />My Report</button>
+        <button type="button" onClick={() => setActiveTab('settings')} className={tabClass('settings', 'text-amber-400')}><Settings className="w-5 h-5" />Settings</button>
+      </nav>
+    </div>
+  );
+}
