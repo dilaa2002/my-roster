@@ -18,7 +18,10 @@ const DEFAULT_PROFILE = {
   defaultBranch: BRANCHES[0],
   otMode: 'hours',
   otThresholdHours: 8,
-  otThresholdTime: '21:00'
+  otThresholdTime: '21:00',
+  basicSalary: 0,
+  monthlyBonus: 0,
+  otHourlyRate: 0
 };
 const today = () => new Date().toLocaleDateString('en-CA');
 const hoursBetween = (start, end) => {
@@ -75,6 +78,10 @@ const calculateOvertime = (record, profile) => {
 const formatHours = (hours) => {
   const minutes = Math.round(hours * 60);
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
+};
+const formatCurrency = (amount) => {
+  const value = Number.isFinite(Number(amount)) ? Number(amount) : 0;
+  return `LKR ${value.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 const formatTime = (time) => {
   if (!time) return '';
@@ -196,7 +203,12 @@ export default function StaffPersonalApp() {
         ot
       });
     });
-    return { workedDays, offDays, totalHours, totalOt, logs };
+    const basicSalary = Math.max(0, Number(profile.basicSalary) || 0);
+    const monthlyBonus = Math.max(0, Number(profile.monthlyBonus) || 0);
+    const otHourlyRate = Math.max(0, Number(profile.otHourlyRate) || 0);
+    const otPay = totalOt * otHourlyRate;
+    const grossSalary = basicSalary + monthlyBonus + otPay;
+    return { workedDays, offDays, totalHours, totalOt, logs, basicSalary, monthlyBonus, otHourlyRate, otPay, grossSalary };
   })();
   const firstHours = shift.isOff ? 0 : hoursBetween(shift.s1In, shift.s1Out);
   const secondHours = shift.isOff ? 0 : hoursBetween(shift.s2In, shift.s2Out);
@@ -211,6 +223,10 @@ export default function StaffPersonalApp() {
     `🔴 OFF Days: *${monthlySummary.offDays}*`,
     `⏱️ Total Hours: *${formatHours(monthlySummary.totalHours)}*`,
     `⚡ OT Hours: *${formatHours(monthlySummary.totalOt)}*`,
+    `💵 Basic Salary: *${formatCurrency(monthlySummary.basicSalary)}*`,
+    `🎁 Monthly Bonus: *${formatCurrency(monthlySummary.monthlyBonus)}*`,
+    `🧮 OT Pay: *${formatCurrency(monthlySummary.otPay)}*`,
+    `💰 Gross Salary: *${formatCurrency(monthlySummary.grossSalary)}*`,
     '',
     ...monthlySummary.logs.map((log) => log.isOff
       ? `• ${log.date} (${log.branch}) — 🔴 OFF`
@@ -227,7 +243,7 @@ export default function StaffPersonalApp() {
   const downloadPng = () => {
     const width = 720;
     const rowHeight = 64;
-    const height = Math.max(760, 320 + monthlySummary.logs.length * (rowHeight + 10));
+    const height = Math.max(880, 462 + monthlySummary.logs.length * (rowHeight + 10));
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -253,7 +269,10 @@ export default function StaffPersonalApp() {
       ['WORKED DAYS', `${monthlySummary.workedDays} Days`],
       ['OFF DAYS', `${monthlySummary.offDays} Days`],
       ['TOTAL HOURS', formatHours(monthlySummary.totalHours)],
-      ['OT HOURS', formatHours(monthlySummary.totalOt)]
+      ['OT HOURS', formatHours(monthlySummary.totalOt)],
+      ['BASIC + BONUS', formatCurrency(monthlySummary.basicSalary + monthlySummary.monthlyBonus)],
+      ['OT PAY', formatCurrency(monthlySummary.otPay)],
+      ['GROSS SALARY', formatCurrency(monthlySummary.grossSalary)]
     ];
     const cardWidth = (width - 80) / 2;
     stats.forEach(([label, value], index) => {
@@ -268,7 +287,7 @@ export default function StaffPersonalApp() {
       context.font = 'bold 22px sans-serif';
       context.fillText(value, x + 14, y + 50);
     });
-    let y = 298;
+    let y = 438;
     monthlySummary.logs.forEach((log) => {
       context.fillStyle = '#0b1220';
       context.fillRect(32, y, width - 64, rowHeight);
@@ -425,7 +444,16 @@ export default function StaffPersonalApp() {
         </>}
         {activeTab === 'report' && <div className="space-y-3.5">
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 flex items-center justify-between"><span className="text-xs font-extrabold text-slate-200">මාසය තෝරන්න</span><input type="month" value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} className="bg-slate-950 border border-slate-800 rounded-2xl px-3 py-2 text-sm font-semibold text-white outline-none" /></div>
-          <div className="grid grid-cols-2 gap-2.5">{[['Worked Days', monthlySummary.workedDays, 'text-white'], ['OFF Days', monthlySummary.offDays, 'text-rose-400'], ['Total Hours', formatHours(monthlySummary.totalHours), 'text-emerald-400'], ['OT Hours', formatHours(monthlySummary.totalOt), 'text-amber-300']].map(([label, value, color]) => <div key={label} className="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-4"><p className="text-[11px] text-slate-400 font-semibold">{label}</p><p className={`text-xl font-black mt-0.5 ${color}`}>{value}</p></div>)}</div>
+          <div className="grid grid-cols-2 gap-2.5">{[
+            ['Worked Days', monthlySummary.workedDays, 'text-white'],
+            ['OFF Days', monthlySummary.offDays, 'text-rose-400'],
+            ['Total Hours', formatHours(monthlySummary.totalHours), 'text-emerald-400'],
+            ['OT Hours', formatHours(monthlySummary.totalOt), 'text-amber-300'],
+            ['Basic Salary', formatCurrency(monthlySummary.basicSalary), 'text-sky-300'],
+            ['Monthly Bonus', formatCurrency(monthlySummary.monthlyBonus), 'text-fuchsia-300'],
+            ['OT Pay', formatCurrency(monthlySummary.otPay), 'text-amber-300'],
+            ['Gross Salary', formatCurrency(monthlySummary.grossSalary), 'text-emerald-300']
+          ].map(([label, value, color]) => <div key={label} className="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-4"><p className="text-[11px] text-slate-400 font-semibold">{label}</p><p className={`text-base sm:text-lg font-black mt-1 ${color}`}>{value}</p></div>)}</div>
           <div className="grid grid-cols-2 gap-2.5"><button type="button" onClick={copyReport} className="bg-slate-900 border border-sky-500/30 text-sky-300 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Copy className="w-4 h-4" />Copy Report</button><button type="button" onClick={downloadPng} className="bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Save PNG</button></div>
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>{!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}</div></div>)}</div>
         </div>}
@@ -445,9 +473,24 @@ export default function StaffPersonalApp() {
             ) : (
               <div className="space-y-1">
                 <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label>
-                <input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Number(event.target.value) })} className={inputClass} />
+                <input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
               </div>
             )}
+          </section>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-sky-400" />මසික වැටුප් සැකසුම්</h2>
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Basic Salary (LKR)</label>
+              <input type="number" min="0" step="0.01" value={profile.basicSalary ?? 0} onChange={(event) => setProfile({ ...profile, basicSalary: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Monthly Bonus (LKR)</label>
+              <input type="number" min="0" step="0.01" value={profile.monthlyBonus ?? 0} onChange={(event) => setProfile({ ...profile, monthlyBonus: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
+            </div>
+            <div className="space-y-1">
+              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Hourly Rate (LKR)</label>
+              <input type="number" min="0" step="0.01" value={profile.otHourlyRate ?? 0} onChange={(event) => setProfile({ ...profile, otHourlyRate: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
+            </div>
           </section>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-amber-400" />Change PIN</h2><div className="flex gap-2"><input type="password" inputMode="numeric" value={newPin} onChange={(event) => setNewPin(event.target.value)} placeholder="New PIN (min 4)" className={`flex-1 ${inputClass}`} /><button type="button" onClick={savePin} className="bg-emerald-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Check className="w-3.5 h-3.5" />Save</button></div></section>
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 grid grid-cols-2 gap-2.5"><button type="button" onClick={exportBackup} className="bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Export JSON</button><label className="bg-slate-950 border border-sky-500/30 text-sky-300 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Import JSON<input type="file" accept="application/json,.json" onChange={importBackup} className="hidden" /></label></div>
