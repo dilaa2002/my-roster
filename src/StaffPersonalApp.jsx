@@ -12,7 +12,14 @@ const KEYS = {
   roster: 'staff_self_roster_v1',
   session: 'staff_self_unlocked_v1'
 };
-const DEFAULT_PROFILE = { name: 'My Name', role: 'Staff', defaultBranch: BRANCHES[0] };
+const DEFAULT_PROFILE = {
+  name: 'My Name',
+  role: 'Staff',
+  defaultBranch: BRANCHES[0],
+  otMode: 'hours',
+  otThresholdHours: 8,
+  otThresholdTime: '21:00'
+};
 const today = () => new Date().toLocaleDateString('en-CA');
 const hoursBetween = (start, end) => {
   if (!start || !end) return 0;
@@ -22,6 +29,48 @@ const hoursBetween = (start, end) => {
   const startMinutes = sh * 60 + sm;
   if (endMinutes < startMinutes) endMinutes += 1440;
   return Math.max(0, (endMinutes - startMinutes) / 60);
+};
+const timeToMinutes = (time) => {
+  if (!time) return 0;
+  const [hour, minute] = time.split(':').map(Number);
+  return hour * 60 + minute;
+};
+const overtimeAfterTime = (record, thresholdTime) => {
+  if (!thresholdTime) return 0;
+  const threshold = timeToMinutes(thresholdTime);
+  let overtimeMinutes = 0;
+
+  ['s1In', 's2In'].forEach((inField, index) => {
+    const outField = index === 0 ? 's1Out' : 's2Out';
+    const startTime = record[inField];
+    const endTime = record[outField];
+    if (!startTime || !endTime) return;
+
+    let start = timeToMinutes(startTime);
+    let end = timeToMinutes(endTime);
+    if (end < start) end += 1440;
+
+    for (let cycle = 0; cycle <= 2; cycle += 1) {
+      const periodStart = threshold + (cycle * 1440);
+      const periodEnd = periodStart + 1440;
+      overtimeMinutes += Math.max(0, Math.min(end, periodEnd) - Math.max(start, periodStart));
+    }
+  });
+
+  return Math.max(0, overtimeMinutes / 60);
+};
+const calculateOvertime = (record, profile) => {
+  if (record.isOff) return 0;
+  const first = hoursBetween(record.s1In, record.s1Out);
+  const second = hoursBetween(record.s2In, record.s2Out);
+  const total = first + second;
+
+  if ((profile?.otMode || 'hours') === 'time') {
+    return overtimeAfterTime(record, profile?.otThresholdTime || '21:00');
+  }
+
+  const thresholdHours = Number(profile?.otThresholdHours ?? 8);
+  return Math.max(0, total - (Number.isFinite(thresholdHours) ? thresholdHours : 8));
 };
 const formatHours = (hours) => {
   const minutes = Math.round(hours * 60);
@@ -133,7 +182,7 @@ export default function StaffPersonalApp() {
       if (!total) return;
       workedDays += 1;
       totalHours += total;
-      const ot = Math.max(0, total - 8);
+      const ot = calculateOvertime(record, profile);
       totalOt += ot;
       const sessions = [];
       if (record.s1In && record.s1Out) sessions.push(`S1 (${s1Branch}): ${formatTime(record.s1In)} - ${formatTime(record.s1Out)}`);
@@ -152,6 +201,7 @@ export default function StaffPersonalApp() {
   const firstHours = shift.isOff ? 0 : hoursBetween(shift.s1In, shift.s1Out);
   const secondHours = shift.isOff ? 0 : hoursBetween(shift.s2In, shift.s2Out);
   const dayTotal = firstHours + secondHours;
+  const dayOt = shift.isOff ? 0 : calculateOvertime(shift, profile);
   const breakHours = shift.s1Out && shift.s2In ? hoursBetween(shift.s1Out, shift.s2In) : 0;
 
   const reportText = () => [
@@ -352,7 +402,7 @@ export default function StaffPersonalApp() {
             </div>
             <div className="bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-400/25 rounded-2xl p-3.5 flex items-center justify-between">
               <div><p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">{shift.isOff ? 'Status' : 'Day Total'}</p><p className="text-lg font-black text-emerald-300">{shift.isOff ? 'OFF DAY' : formatHours(dayTotal)}</p></div>
-              {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(Math.max(0, dayTotal - 8))}</p></div>}
+              {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(dayOt)}</p></div>}
             </div>
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => setPreset('full')} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-bold py-2.5 rounded-2xl">Full Shift</button>
@@ -381,6 +431,24 @@ export default function StaffPersonalApp() {
         </div>}
         {activeTab === 'settings' && <div className="space-y-3.5">
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><User className="w-4 h-4 text-emerald-400" />Profile Settings</h2><input type="text" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} placeholder="නම" className={inputClass} /><select value={profile.defaultBranch} onChange={(event) => setProfile({ ...profile, defaultBranch: event.target.value })} className={inputClass}>{BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}</select></section>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Clock className="w-4 h-4 text-amber-400" />OT Calculate කිරීම</h2>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setProfile({ ...profile, otMode: 'hours' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'hours' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
+              <button type="button" onClick={() => setProfile({ ...profile, otMode: 'time' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'time' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+            </div>
+            {profile.otMode === 'time' ? (
+              <div className="space-y-1">
+                <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label>
+                <input type="time" value={profile.otThresholdTime || '21:00'} onChange={(event) => setProfile({ ...profile, otThresholdTime: event.target.value })} className={inputClass} />
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label>
+                <input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Number(event.target.value) })} className={inputClass} />
+              </div>
+            )}
+          </section>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-amber-400" />Change PIN</h2><div className="flex gap-2"><input type="password" inputMode="numeric" value={newPin} onChange={(event) => setNewPin(event.target.value)} placeholder="New PIN (min 4)" className={`flex-1 ${inputClass}`} /><button type="button" onClick={savePin} className="bg-emerald-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Check className="w-3.5 h-3.5" />Save</button></div></section>
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 grid grid-cols-2 gap-2.5"><button type="button" onClick={exportBackup} className="bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Export JSON</button><label className="bg-slate-950 border border-sky-500/30 text-sky-300 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Import JSON<input type="file" accept="application/json,.json" onChange={importBackup} className="hidden" /></label></div>
         </div>}
