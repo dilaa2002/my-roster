@@ -106,6 +106,9 @@ export default function StaffPersonalApp() {
   const [unlocked, setUnlocked] = useState(() => sessionStorage.getItem(KEYS.session) === '1');
   const [pinInput, setPinInput] = useState('');
   const [pinError, setPinError] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [welcomeStage, setWelcomeStage] = useState('walk');
+  const [welcomeRun, setWelcomeRun] = useState(0);
   const [profile, setProfile] = useState(() => readStored(KEYS.profile, DEFAULT_PROFILE));
   const [roster, setRoster] = useState(() => readStored(KEYS.roster, {}));
   const [activeTab, setActiveTab] = useState('roster');
@@ -114,6 +117,20 @@ export default function StaffPersonalApp() {
   const [secondShiftOpen, setSecondShiftOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [toast, setToast] = useState('');
+
+  useEffect(() => {
+    if (unlocked) return undefined;
+
+    setWelcomeStage('walk');
+    const throwTimer = window.setTimeout(() => setWelcomeStage('throw'), 1250);
+    const revealTimer = window.setTimeout(() => setWelcomeStage('reveal'), 1750);
+    const exitTimer = window.setTimeout(() => setWelcomeStage('exit'), 2350);
+    return () => {
+      window.clearTimeout(throwTimer);
+      window.clearTimeout(revealTimer);
+      window.clearTimeout(exitTimer);
+    };
+  }, [unlocked, welcomeRun]);
 
   const notify = (message) => {
     setToast(message);
@@ -364,20 +381,66 @@ export default function StaffPersonalApp() {
 
   if (!unlocked) {
     return (
-      <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-emerald-950/50 via-slate-950 to-slate-950 text-slate-100 flex items-center justify-center p-4">
-        <form onSubmit={unlock} className="w-full max-w-sm bg-slate-900/80 backdrop-blur-xl border border-slate-800/90 shadow-2xl shadow-emerald-950/40 rounded-3xl p-7 space-y-5">
-          <div className="text-center space-y-2">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-emerald-400/20 to-sky-400/10 border border-emerald-400/30 text-emerald-300 flex items-center justify-center mx-auto"><Lock className="w-7 h-7" /></div>
-            <h1 className="text-lg font-extrabold text-white">{profile.name}</h1>
-            <p className="text-xs text-slate-400">Personal Roster • Offline Local Vault</p>
+      <div key={welcomeRun} className="welcome-scene">
+        <svg className={`splash-wrap ${welcomeStage !== 'walk' ? 'active' : ''}`} viewBox="0 0 400 400" aria-hidden="true">
+          <path d="M200 28c24 0 28 38 48 44s40-26 60-12-8 46 6 62 48-6 58 18-32 34-30 56 38 30 28 54-46 2-58 20 12 46-12 60-38-24-58-16-14 48-40 48-24-38-46-42-42 28-62 12 10-44-6-60-50 4-58-20 34-32 32-54-38-32-26-56 46 0 58-18-10-46 14-58 38 24 58 16 14-52 38-52z" fill="#f59e0b" stroke="#b45309" strokeWidth="5" />
+          <circle cx="80" cy="86" r="10" fill="#fbbf24" />
+          <circle cx="328" cy="96" r="12" fill="#fbbf24" />
+          <circle cx="72" cy="306" r="9" fill="#fbbf24" />
+          <circle cx="334" cy="296" r="11" fill="#fbbf24" />
+        </svg>
+
+        <svg className={`paint-stream ${welcomeStage !== 'walk' ? 'active' : ''}`} viewBox="0 0 220 200" aria-hidden="true">
+          <path d="M18 180 C60 110 120 70 196 28 C168 62 132 105 84 150Z" fill="#f59e0b" stroke="#b45309" strokeWidth="3" />
+          <circle cx="152" cy="40" r="8" fill="#fbbf24" />
+          <circle cx="192" cy="60" r="6" fill="#fbbf24" />
+          <circle cx="118" cy="64" r="7" fill="#fbbf24" />
+        </svg>
+
+        <svg className={`boy-actor ${welcomeStage === 'walk' ? 'walk-in' : ''} ${['throw', 'reveal'].includes(welcomeStage) ? 'throw' : ''} ${welcomeStage === 'exit' ? 'exit' : ''}`} viewBox="0 0 120 150" aria-hidden="true">
+          <g className="leg-l">
+            <rect x="44" y="102" width="12" height="32" rx="6" fill="#374151" />
+            <ellipse cx="52" cy="134" rx="11" ry="6" fill="#111827" />
+          </g>
+          <g className="leg-r">
+            <rect x="58" y="102" width="12" height="32" rx="6" fill="#1f2937" />
+            <ellipse cx="66" cy="134" rx="11" ry="6" fill="#111827" />
+          </g>
+          <rect x="40" y="92" width="34" height="18" rx="6" fill="#1f2937" />
+          <rect x="38" y="60" width="38" height="36" rx="10" fill="#fff" stroke="#111827" strokeWidth="2.5" />
+          <circle cx="57" cy="40" r="20" fill="#fed7aa" stroke="#111827" strokeWidth="2.5" />
+          <path d="M37 36c3-18 35-19 40 0-8-6-30-6-40 0z" fill="#1f2937" />
+          <circle cx="50" cy="42" r="2" fill="#111827" />
+          <circle cx="64" cy="42" r="2" fill="#111827" />
+          <path d="M52 51q5 4 10 0" fill="none" stroke="#9a3412" strokeWidth="2" strokeLinecap="round" />
+          <g className="arm-bucket">
+            <path d="M72 70l12 16" stroke="#fed7aa" strokeWidth="9" strokeLinecap="round" />
+            <path d="M79 82h25l-4 22H83z" fill="#f59e0b" stroke="#92400e" strokeWidth="2.5" />
+            <path d="M81 82q10-14 21 0" fill="none" stroke="#92400e" strokeWidth="2.5" />
+          </g>
+          <path d="M39 71l-9 12" stroke="#fed7aa" strokeWidth="8" strokeLinecap="round" />
+        </svg>
+
+        <main className={`login-card ${['reveal', 'exit'].includes(welcomeStage) ? 'show' : ''}`}>
+          <div className="login-card-heading">
+            <div className="welcome-lock"><Lock className="w-6 h-6" /></div>
+            <h1>Welcome back</h1>
+            <p>{profile.name} · Personal Roster</p>
           </div>
-          <div className="space-y-1.5">
-            <input type="password" inputMode="numeric" value={pinInput} onChange={(event) => setPinInput(event.target.value)} placeholder="PIN ඇතුළත් කරන්න (Default: 1111)" className="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 outline-none rounded-2xl px-4 py-3 text-sm text-center tracking-[0.25em] text-white" required />
-            {pinError && <p className="text-xs text-rose-400 font-semibold text-center">{pinError}</p>}
-          </div>
-          <button type="submit" className="w-full bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 font-extrabold py-3 rounded-2xl text-sm">Unlock Roster</button>
-          <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500"><ShieldCheck className="w-3.5 h-3.5 text-emerald-500" /><span>Device එකේම සුරැකේ • Cloud sync නැත</span></div>
-        </form>
+          <form onSubmit={unlock}>
+            <label className="pin-label" htmlFor="welcome-pin">PIN</label>
+            <div className="pin-field">
+              <input id="welcome-pin" type={showPin ? 'text' : 'password'} inputMode="numeric" autoComplete="current-password" value={pinInput} onChange={(event) => setPinInput(event.target.value)} placeholder="PIN ඇතුළත් කරන්න" required />
+              <button type="button" className="toggle-pass" onClick={() => setShowPin((visible) => !visible)} aria-label={showPin ? 'Hide PIN' : 'Show PIN'}>{showPin ? 'Hide' : 'Show'}</button>
+            </div>
+            <p className="pin-hint">Default PIN: 1111</p>
+            {pinError && <p className="pin-error" role="alert">{pinError}</p>}
+            <button type="submit" className="login-btn">Unlock Roster</button>
+          </form>
+          <div className="welcome-note"><ShieldCheck className="w-4 h-4" /><span>Device එකේම සුරැකේ · Cloud sync නැත</span></div>
+        </main>
+
+        <button type="button" className="replay-btn" onClick={() => { setWelcomeStage('walk'); setWelcomeRun((run) => run + 1); }}>Replay animation</button>
       </div>
     );
   }
