@@ -460,21 +460,21 @@ export default function StaffPersonalApp() {
       <input type="time" value={value} onChange={(event) => updateShift(field, event.target.value)} className={`${inputClass} ${accent === 'amber' ? 'focus:border-amber-400' : 'focus:border-emerald-400'}`} />
     </div>
   );
-  const tabClass = (tab, selectedColor) => `flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[10px] font-extrabold transition ${activeTab === tab ? `${selectedColor} bg-white/5` : 'text-slate-400 hover:text-slate-200'}`;
+  const tabClass = (tab, selectedColor) => `app-tab flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[10px] font-extrabold transition ${activeTab === tab ? `${selectedColor} bg-white/5 active` : 'text-slate-400 hover:text-slate-200'}`;
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 text-slate-100 pb-28">
-      <header className="sticky top-0 z-20 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3.5">
+    <div className="app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 text-slate-100 pb-28">
+      <header className="app-header sticky top-0 z-20 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3.5">
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 text-slate-950 font-black text-sm flex items-center justify-center">{(profile.name || 'U').slice(0, 1).toUpperCase()}</div>
+            <div className="app-avatar w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 text-slate-950 font-black text-sm flex items-center justify-center">{(profile.name || 'U').slice(0, 1).toUpperCase()}</div>
             <div><h1 className="text-sm font-extrabold text-white">{profile.name}</h1><p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1"><Sparkles className="w-3 h-3" />{profile.role} • Local Vault</p></div>
           </div>
-          <button type="button" onClick={lock} className="text-xs bg-slate-900 border border-slate-700 text-amber-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />Lock</button>
+          <button type="button" onClick={lock} className="app-button text-xs bg-slate-900 border border-slate-700 text-amber-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />Lock</button>
         </div>
       </header>
-      {toast && <div className="fixed top-20 left-1/2 -translate-x-1/2 z-30 bg-emerald-400 text-slate-950 text-xs font-extrabold px-4 py-2 rounded-full shadow-xl flex items-center gap-1.5"><Check className="w-3.5 h-3.5" />{toast}</div>}
-      <main className="max-w-lg mx-auto p-4 space-y-4">
+      {toast && <div className="app-toast fixed top-20 left-1/2 -translate-x-1/2 z-30 bg-emerald-400 text-slate-950 text-xs font-extrabold px-4 py-2 rounded-full shadow-xl flex items-center gap-1.5"><Check className="w-3.5 h-3.5" />{toast}</div>}
+      <main key={activeTab} className="app-main max-w-lg mx-auto p-4 space-y-4">
         {activeTab === 'roster' && <>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-4 shadow-xl">
             <div className="flex items-center justify-between gap-2">
