@@ -22,9 +22,12 @@ const DEFAULT_PROFILE = {
   specialOtRules: {
     saturday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
     sunday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
-    poya: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' }
+    poya: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
+    publicHoliday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' }
   },
   poyaDates: [],
+  publicHolidayDates: [],
+  publicHolidayOtRules: {},
   basicSalary: 0,
   monthlyBonus: 0,
   otHourlyRate: 0
@@ -71,6 +74,7 @@ const overtimeAfterTime = (record, thresholdTime) => {
 const getSpecialDay = (date, profile) => {
   if (!date) return null;
   if ((profile?.poyaDates || []).includes(date)) return 'poya';
+  if ((profile?.publicHolidayDates || []).includes(date)) return 'publicHoliday';
   const [year, month, day] = date.split('-').map(Number);
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   if (weekday === 6) return 'saturday';
@@ -80,6 +84,14 @@ const getSpecialDay = (date, profile) => {
 const getEffectiveOtProfile = (date, profile) => {
   const specialDay = getSpecialDay(date, profile);
   if (!specialDay) return profile;
+  if (specialDay === 'publicHoliday') {
+    return {
+      ...profile,
+      ...(profile?.publicHolidayOtRules?.[date]
+        || profile?.specialOtRules?.publicHoliday
+        || {})
+    };
+  }
   return {
     ...profile,
     ...(profile?.specialOtRules?.[specialDay] || {})
@@ -140,6 +152,7 @@ export default function StaffPersonalApp() {
   const [selectedMonth, setSelectedMonth] = useState(() => today().slice(0, 7));
   const [secondShiftOpen, setSecondShiftOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
+  const [newPublicHolidayDate, setNewPublicHolidayDate] = useState(today);
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -259,6 +272,8 @@ export default function StaffPersonalApp() {
   const specialDay = getSpecialDay(selectedDate, profile);
   const specialDayLabel = specialDay === 'poya'
     ? 'Poya Day'
+    : specialDay === 'publicHoliday'
+      ? 'Government Holiday'
     : specialDay === 'saturday'
       ? 'Saturday'
       : specialDay === 'sunday'
@@ -271,6 +286,66 @@ export default function StaffPersonalApp() {
       : [...poyaDates, selectedDate];
     setProfile({ ...profile, poyaDates: nextPoyaDates });
     notify(nextPoyaDates.includes(selectedDate) ? 'Poya Day mark වුණා.' : 'Poya Day remove වුණා.');
+  };
+  const togglePublicHoliday = () => {
+    const dates = profile.publicHolidayDates || [];
+    const isHoliday = dates.includes(selectedDate);
+    const nextDates = isHoliday
+      ? dates.filter((date) => date !== selectedDate)
+      : [...dates, selectedDate];
+    const nextRules = { ...(profile.publicHolidayOtRules || {}) };
+    if (!isHoliday) {
+      nextRules[selectedDate] = {
+        ...(profile.specialOtRules?.publicHoliday
+          || DEFAULT_PROFILE.specialOtRules.publicHoliday)
+      };
+    } else {
+      delete nextRules[selectedDate];
+    }
+    setProfile({ ...profile, publicHolidayDates: nextDates, publicHolidayOtRules: nextRules });
+    notify(isHoliday ? 'Government Holiday remove වුණා.' : 'Government Holiday mark වුණා.');
+  };
+  const updatePublicHolidayRule = (date, field, value) => {
+    const fallback = profile.specialOtRules?.publicHoliday || DEFAULT_PROFILE.specialOtRules.publicHoliday;
+    setProfile({
+      ...profile,
+      publicHolidayOtRules: {
+        ...(profile.publicHolidayOtRules || {}),
+        [date]: {
+          ...((profile.publicHolidayOtRules || {})[date] || fallback),
+          [field]: value
+        }
+      }
+    });
+  };
+  const addPublicHoliday = () => {
+    if (!newPublicHolidayDate) return;
+    const dates = profile.publicHolidayDates || [];
+    if (dates.includes(newPublicHolidayDate)) {
+      notify('මෙම දවසත් Government Holiday ලෙස ඇත.');
+      return;
+    }
+    setProfile({
+      ...profile,
+      publicHolidayDates: [...dates, newPublicHolidayDate].sort(),
+      publicHolidayOtRules: {
+        ...(profile.publicHolidayOtRules || {}),
+        [newPublicHolidayDate]: {
+          ...(profile.specialOtRules?.publicHoliday
+            || DEFAULT_PROFILE.specialOtRules.publicHoliday)
+        }
+      }
+    });
+    notify('Government Holiday add වුණා.');
+  };
+  const removePublicHoliday = (date) => {
+    const nextRules = { ...(profile.publicHolidayOtRules || {}) };
+    delete nextRules[date];
+    setProfile({
+      ...profile,
+      publicHolidayDates: (profile.publicHolidayDates || []).filter((item) => item !== date),
+      publicHolidayOtRules: nextRules
+    });
   };
   const updateSpecialOtRule = (day, field, value) => {
     const currentRules = profile.specialOtRules || DEFAULT_PROFILE.specialOtRules;
@@ -539,10 +614,34 @@ export default function StaffPersonalApp() {
               <div className="text-[11px] font-bold text-slate-400">
                 {specialDayLabel ? <span className="text-amber-300">{specialDayLabel} OT rule apply වෙයි</span> : <span>Normal weekday OT rule apply වෙයි</span>}
               </div>
-              <button type="button" onClick={togglePoya} className={`text-[11px] font-extrabold px-3 py-1.5 rounded-xl border ${specialDay === 'poya' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-violet-300 border-violet-500/30'}`}>
-                {specialDay === 'poya' ? 'Poya ✓' : 'Mark Poya'}
-              </button>
+              <div className="flex gap-1.5">
+                <button type="button" onClick={togglePoya} className={`text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl border ${specialDay === 'poya' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-violet-300 border-violet-500/30'}`}>
+                  {specialDay === 'poya' ? 'Poya ✓' : 'Poya'}
+                </button>
+                <button type="button" onClick={togglePublicHoliday} className={`text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl border ${(profile.publicHolidayDates || []).includes(selectedDate) ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-900 text-rose-300 border-rose-500/30'}`}>
+                  {(profile.publicHolidayDates || []).includes(selectedDate) ? 'Holiday ✓' : 'Holiday'}
+                </button>
+              </div>
             </div>
+            {specialDay === 'publicHoliday' && (() => {
+              const rule = profile.publicHolidayOtRules?.[selectedDate]
+                || profile.specialOtRules?.publicHoliday
+                || DEFAULT_PROFILE.specialOtRules.publicHoliday;
+              return (
+                <div className="rounded-2xl border border-rose-500/30 bg-slate-950/70 p-3 space-y-2.5">
+                  <p className="text-[11px] font-extrabold text-rose-300">මෙම Government Holiday එකේ OT rule</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => updatePublicHolidayRule(selectedDate, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
+                    <button type="button" onClick={() => updatePublicHolidayRule(selectedDate, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+                  </div>
+                  {rule.otMode === 'time' ? (
+                    <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updatePublicHolidayRule(selectedDate, 'otThresholdTime', event.target.value)} className={inputClass} />
+                  ) : (
+                    <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(selectedDate, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
+                  )}
+                </div>
+              );
+            })()}
             <div className="bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-400/25 rounded-2xl p-3.5 flex items-center justify-between">
               <div><p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">{shift.isOff ? 'Status' : 'Day Total'}</p><p className="text-lg font-black text-emerald-300">{shift.isOff ? 'OFF DAY' : formatHours(dayTotal)}</p></div>
               {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(dayOt)}</p></div>}
@@ -606,7 +705,8 @@ export default function StaffPersonalApp() {
             {[
               ['saturday', 'සෙනසුරාදා'],
               ['sunday', 'ඉරිදා'],
-              ['poya', 'පෝය දවස']
+              ['poya', 'පෝය දවස'],
+              ['publicHoliday', 'Government Holiday (default)']
             ].map(([day, label]) => {
               const rule = profile.specialOtRules?.[day] || DEFAULT_PROFILE.specialOtRules[day];
               return (
@@ -630,6 +730,41 @@ export default function StaffPersonalApp() {
                 </div>
               );
             })}
+          </section>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-rose-400" />රජයේ නිවාඩු දින</h2>
+            <div className="flex gap-2">
+              <input type="date" value={newPublicHolidayDate} onChange={(event) => setNewPublicHolidayDate(event.target.value)} className={`flex-1 ${inputClass}`} />
+              <button type="button" onClick={addPublicHoliday} className="bg-rose-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Add</button>
+            </div>
+            {(profile.publicHolidayDates || []).length === 0 ? (
+              <p className="text-[11px] text-slate-500 text-center py-3">Government holiday දින එකතු කර නැත.</p>
+            ) : (
+              <div className="space-y-2">
+                {[...(profile.publicHolidayDates || [])].sort().map((date) => {
+                  const rule = profile.publicHolidayOtRules?.[date]
+                    || profile.specialOtRules?.publicHoliday
+                    || DEFAULT_PROFILE.specialOtRules.publicHoliday;
+                  return (
+                    <div key={date} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-extrabold text-rose-300">{date}</p>
+                        <button type="button" onClick={() => removePublicHoliday(date)} className="text-xs text-rose-400 flex items-center gap-1 font-bold"><X className="w-3.5 h-3.5" />Remove</button>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
+                        <button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+                      </div>
+                      {rule.otMode === 'time' ? (
+                        <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdTime', event.target.value)} className={inputClass} />
+                      ) : (
+                        <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-sky-400" />මසික වැටුප් සැකසුම්</h2>
