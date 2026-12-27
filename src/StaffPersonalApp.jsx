@@ -20,12 +20,14 @@ const DEFAULT_PROFILE = {
   otThresholdHours: 8,
   otThresholdTime: '21:00',
   specialOtRules: {
-    saturday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
-    sunday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
-    poya: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
-    publicHoliday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' }
+    saturday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00', otHourlyRate: 0 },
+    sunday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00', otHourlyRate: 0 },
+    poya: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00', otHourlyRate: 0 },
+    publicHoliday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00', otHourlyRate: 0 }
   },
+  autoPoyaEnabled: true,
   poyaDates: [],
+  poyaExcludedDates: [],
   publicHolidayDates: [],
   publicHolidayOtRules: {},
   basicSalary: 0,
@@ -33,6 +35,40 @@ const DEFAULT_PROFILE = {
   otHourlyRate: 0
 };
 const today = () => new Date().toLocaleDateString('en-CA');
+const julianToDate = (jd) => {
+  const z = Math.floor(jd + 0.5);
+  const f = jd + 0.5 - z;
+  let a = z;
+  if (z >= 2299161) {
+    const alpha = Math.floor((z - 1867216.25) / 36524.25);
+    a = z + 1 + alpha - Math.floor(alpha / 4);
+  }
+  const b = a + 1524;
+  const c = Math.floor((b - 122.1) / 365.25);
+  const d = Math.floor(365.25 * c);
+  const e = Math.floor((b - d) / 30.6001);
+  const day = b - d - Math.floor(30.6001 * e) + f;
+  const month = e < 14 ? e - 1 : e - 13;
+  const year = month > 2 ? c - 4716 : c - 4715;
+  return `${year}-${String(month).padStart(2, '0')}-${String(Math.floor(day)).padStart(2, '0')}`;
+};
+const getPoyaDatesForYear = (year) => {
+  const startK = Math.floor((year - 2000) * 12.3685) - 2;
+  const endK = Math.ceil((year + 1 - 2000) * 12.3685) + 2;
+  const dates = new Set();
+  for (let k = startK; k <= endK; k += 1) {
+    const jd = 2451550.09765 + 29.530588853 * k + 14.7652944265;
+    const date = julianToDate(jd);
+    if (date.startsWith(String(year))) dates.add(date);
+  }
+  return [...dates].sort();
+};
+const isCalculatedPoyaDate = (date, profile) => {
+  if (profile?.autoPoyaEnabled === false) return false;
+  if ((profile?.poyaExcludedDates || []).includes(date)) return false;
+  const year = Number(date.slice(0, 4));
+  return getPoyaDatesForYear(year).includes(date);
+};
 const hoursBetween = (start, end) => {
   if (!start || !end) return 0;
   const [sh, sm] = start.split(':').map(Number);
@@ -73,8 +109,8 @@ const overtimeAfterTime = (record, thresholdTime) => {
 };
 const getSpecialDay = (date, profile) => {
   if (!date) return null;
-  if ((profile?.poyaDates || []).includes(date)) return 'poya';
   if ((profile?.publicHolidayDates || []).includes(date)) return 'publicHoliday';
+  if ((profile?.poyaDates || []).includes(date) || isCalculatedPoyaDate(date, profile)) return 'poya';
   const [year, month, day] = date.split('-').map(Number);
   const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
   if (weekday === 6) return 'saturday';
@@ -110,6 +146,13 @@ const calculateOvertime = (record, profile, date) => {
 
   const thresholdHours = Number(effectiveProfile?.otThresholdHours ?? 8);
   return Math.max(0, total - (Number.isFinite(thresholdHours) ? thresholdHours : 8));
+};
+const getOtHourlyRate = (date, profile) => {
+  const effectiveProfile = getEffectiveOtProfile(date, profile);
+  if (effectiveProfile?.otHourlyRate !== undefined && effectiveProfile.otHourlyRate !== null) {
+    return Math.max(0, Number(effectiveProfile.otHourlyRate) || 0);
+  }
+  return Math.max(0, Number(profile?.otHourlyRate) || 0);
 };
 const formatHours = (hours) => {
   const minutes = Math.round(hours * 60);
@@ -226,6 +269,7 @@ export default function StaffPersonalApp() {
     let offDays = 0;
     let totalHours = 0;
     let totalOt = 0;
+    let otPay = 0;
     const logs = [];
     Object.keys(roster).filter((date) => date.startsWith(selectedMonth)).sort().forEach((date) => {
       const record = roster[date];
@@ -245,6 +289,7 @@ export default function StaffPersonalApp() {
       totalHours += total;
       const ot = calculateOvertime(record, profile, date);
       totalOt += ot;
+      otPay += ot * getOtHourlyRate(date, profile);
       const sessions = [];
       if (record.s1In && record.s1Out) sessions.push(`S1 (${s1Branch}): ${formatTime(record.s1In)} - ${formatTime(record.s1Out)}`);
       if (record.s2In && record.s2Out) sessions.push(`S2 (${s2Branch}): ${formatTime(record.s2In)} - ${formatTime(record.s2Out)}`);
@@ -254,13 +299,13 @@ export default function StaffPersonalApp() {
         branch: record.s2In && record.s2Out && s1Branch !== s2Branch ? `${s1Branch} / ${s2Branch}` : s1Branch,
         sessions,
         total,
-        ot
+        ot,
+        otPay: ot * getOtHourlyRate(date, profile)
       });
     });
     const basicSalary = Math.max(0, Number(profile.basicSalary) || 0);
     const monthlyBonus = Math.max(0, Number(profile.monthlyBonus) || 0);
     const otHourlyRate = Math.max(0, Number(profile.otHourlyRate) || 0);
-    const otPay = totalOt * otHourlyRate;
     const grossSalary = basicSalary + monthlyBonus + otPay;
     return { workedDays, offDays, totalHours, totalOt, logs, basicSalary, monthlyBonus, otHourlyRate, otPay, grossSalary };
   })();
@@ -268,6 +313,7 @@ export default function StaffPersonalApp() {
   const secondHours = shift.isOff ? 0 : hoursBetween(shift.s2In, shift.s2Out);
   const dayTotal = firstHours + secondHours;
   const dayOt = shift.isOff ? 0 : calculateOvertime(shift, profile, selectedDate);
+  const dayOtPay = dayOt * getOtHourlyRate(selectedDate, profile);
   const breakHours = shift.s1Out && shift.s2In ? hoursBetween(shift.s1Out, shift.s2In) : 0;
   const specialDay = getSpecialDay(selectedDate, profile);
   const specialDayLabel = specialDay === 'poya'
@@ -281,11 +327,18 @@ export default function StaffPersonalApp() {
         : '';
   const togglePoya = () => {
     const poyaDates = profile.poyaDates || [];
-    const nextPoyaDates = poyaDates.includes(selectedDate)
-      ? poyaDates.filter((date) => date !== selectedDate)
-      : [...poyaDates, selectedDate];
-    setProfile({ ...profile, poyaDates: nextPoyaDates });
-    notify(nextPoyaDates.includes(selectedDate) ? 'Poya Day mark වුණා.' : 'Poya Day remove වුණා.');
+    const excludedDates = profile.poyaExcludedDates || [];
+    const calculatedPoya = isCalculatedPoyaDate(selectedDate, profile);
+    if (poyaDates.includes(selectedDate)) {
+      setProfile({ ...profile, poyaDates: poyaDates.filter((date) => date !== selectedDate) });
+      notify('Poya Day remove වුණා.');
+    } else if (calculatedPoya) {
+      setProfile({ ...profile, poyaExcludedDates: [...excludedDates, selectedDate] });
+      notify('Auto Poya remove වුණා.');
+    } else {
+      setProfile({ ...profile, poyaDates: [...poyaDates, selectedDate], poyaExcludedDates: excludedDates.filter((date) => date !== selectedDate) });
+      notify('Poya Day mark වුණා.');
+    }
   };
   const togglePublicHoliday = () => {
     const dates = profile.publicHolidayDates || [];
@@ -375,7 +428,7 @@ export default function StaffPersonalApp() {
     '',
     ...monthlySummary.logs.map((log) => log.isOff
       ? `• ${log.date} (${log.branch}) — 🔴 OFF`
-      : `• ${log.date} (${log.branch}) — *${formatHours(log.total)}*${log.ot > 0 ? ` (+${formatHours(log.ot)} OT)` : ''}`)
+      : `• ${log.date} (${log.branch}) — *${formatHours(log.total)}*${log.ot > 0 ? ` (+${formatHours(log.ot)} OT / ${formatCurrency(log.otPay)} OT Pay)` : ''}`)
   ].join('\n');
   const copyReport = async () => {
     try {
@@ -639,12 +692,13 @@ export default function StaffPersonalApp() {
                   ) : (
                     <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(selectedDate, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
                   )}
+                  <input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updatePublicHolidayRule(selectedDate, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} placeholder="OT Hourly Rate (LKR)" />
                 </div>
               );
             })()}
             <div className="bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-400/25 rounded-2xl p-3.5 flex items-center justify-between">
               <div><p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">{shift.isOff ? 'Status' : 'Day Total'}</p><p className="text-lg font-black text-emerald-300">{shift.isOff ? 'OFF DAY' : formatHours(dayTotal)}</p></div>
-              {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(dayOt)}</p></div>}
+              {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(dayOt)}</p><p className="text-[10px] font-bold text-sky-300">{formatCurrency(dayOtPay)} OT Pay</p></div>}
             </div>
             <div className="grid grid-cols-3 gap-2">
               <button type="button" onClick={() => setPreset('full')} className="bg-slate-950 border border-slate-800 text-slate-200 text-xs font-bold py-2.5 rounded-2xl">Full Shift</button>
@@ -678,7 +732,7 @@ export default function StaffPersonalApp() {
             ['Gross Salary', formatCurrency(monthlySummary.grossSalary), 'text-emerald-300']
           ].map(([label, value, color]) => <div key={label} className="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-4"><p className="text-[11px] text-slate-400 font-semibold">{label}</p><p className={`text-base sm:text-lg font-black mt-1 ${color}`}>{value}</p></div>)}</div>
           <div className="grid grid-cols-2 gap-2.5"><button type="button" onClick={copyReport} className="bg-slate-900 border border-sky-500/30 text-sky-300 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Copy className="w-4 h-4" />Copy Report</button><button type="button" onClick={downloadPng} className="bg-gradient-to-r from-emerald-400 to-teal-400 text-slate-950 text-xs font-extrabold py-3 rounded-2xl flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Save PNG</button></div>
-          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>{!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}</div></div>)}</div>
+          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>          {!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}{!log.isOff && log.otPay > 0 && <p className="text-[10px] text-sky-300 font-bold">{formatCurrency(log.otPay)} OT Pay</p>}</div></div>)}</div>
         </div>}
         {activeTab === 'settings' && <div className="space-y-3.5">
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><User className="w-4 h-4 text-emerald-400" />Profile Settings</h2><input type="text" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} placeholder="නම" className={inputClass} /><select value={profile.defaultBranch} onChange={(event) => setProfile({ ...profile, defaultBranch: event.target.value })} className={inputClass}>{BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}</select></section>
@@ -702,6 +756,9 @@ export default function StaffPersonalApp() {
           </section>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-violet-400" />Special Day OT Rules</h2>
+            <button type="button" onClick={() => setProfile({ ...profile, autoPoyaEnabled: profile.autoPoyaEnabled === false, poyaExcludedDates: profile.autoPoyaEnabled === false ? (profile.poyaExcludedDates || []) : [] })} className={`w-full border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.autoPoyaEnabled !== false ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>
+              {profile.autoPoyaEnabled !== false ? '✓ Auto Poya Calendar ON' : 'Auto Poya Calendar OFF'}
+            </button>
             {[
               ['saturday', 'සෙනසුරාදා'],
               ['sunday', 'ඉරිදා'],
@@ -727,6 +784,10 @@ export default function StaffPersonalApp() {
                       <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updateSpecialOtRule(day, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
                     </div>
                   )}
+                  <div className="space-y-1">
+                    <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Normal Day OT Hourly Rate (LKR)</label>
+                    <input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updateSpecialOtRule(day, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
+                  </div>
                 </div>
               );
             })}
@@ -760,6 +821,7 @@ export default function StaffPersonalApp() {
                       ) : (
                         <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
                       )}
+                      <input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updatePublicHolidayRule(date, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} placeholder="OT Hourly Rate (LKR)" />
                     </div>
                   );
                 })}
