@@ -19,6 +19,12 @@ const DEFAULT_PROFILE = {
   otMode: 'hours',
   otThresholdHours: 8,
   otThresholdTime: '21:00',
+  specialOtRules: {
+    saturday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
+    sunday: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' },
+    poya: { otMode: 'hours', otThresholdHours: 8, otThresholdTime: '21:00' }
+  },
+  poyaDates: [],
   basicSalary: 0,
   monthlyBonus: 0,
   otHourlyRate: 0
@@ -62,17 +68,35 @@ const overtimeAfterTime = (record, thresholdTime) => {
 
   return Math.max(0, overtimeMinutes / 60);
 };
-const calculateOvertime = (record, profile) => {
+const getSpecialDay = (date, profile) => {
+  if (!date) return null;
+  if ((profile?.poyaDates || []).includes(date)) return 'poya';
+  const [year, month, day] = date.split('-').map(Number);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  if (weekday === 6) return 'saturday';
+  if (weekday === 0) return 'sunday';
+  return null;
+};
+const getEffectiveOtProfile = (date, profile) => {
+  const specialDay = getSpecialDay(date, profile);
+  if (!specialDay) return profile;
+  return {
+    ...profile,
+    ...(profile?.specialOtRules?.[specialDay] || {})
+  };
+};
+const calculateOvertime = (record, profile, date) => {
   if (record.isOff) return 0;
   const first = hoursBetween(record.s1In, record.s1Out);
   const second = hoursBetween(record.s2In, record.s2Out);
   const total = first + second;
+  const effectiveProfile = getEffectiveOtProfile(date, profile);
 
-  if ((profile?.otMode || 'hours') === 'time') {
-    return overtimeAfterTime(record, profile?.otThresholdTime || '21:00');
+  if ((effectiveProfile?.otMode || 'hours') === 'time') {
+    return overtimeAfterTime(record, effectiveProfile?.otThresholdTime || '21:00');
   }
 
-  const thresholdHours = Number(profile?.otThresholdHours ?? 8);
+  const thresholdHours = Number(effectiveProfile?.otThresholdHours ?? 8);
   return Math.max(0, total - (Number.isFinite(thresholdHours) ? thresholdHours : 8));
 };
 const formatHours = (hours) => {
@@ -206,7 +230,7 @@ export default function StaffPersonalApp() {
       if (!total) return;
       workedDays += 1;
       totalHours += total;
-      const ot = calculateOvertime(record, profile);
+      const ot = calculateOvertime(record, profile, date);
       totalOt += ot;
       const sessions = [];
       if (record.s1In && record.s1Out) sessions.push(`S1 (${s1Branch}): ${formatTime(record.s1In)} - ${formatTime(record.s1Out)}`);
@@ -230,8 +254,37 @@ export default function StaffPersonalApp() {
   const firstHours = shift.isOff ? 0 : hoursBetween(shift.s1In, shift.s1Out);
   const secondHours = shift.isOff ? 0 : hoursBetween(shift.s2In, shift.s2Out);
   const dayTotal = firstHours + secondHours;
-  const dayOt = shift.isOff ? 0 : calculateOvertime(shift, profile);
+  const dayOt = shift.isOff ? 0 : calculateOvertime(shift, profile, selectedDate);
   const breakHours = shift.s1Out && shift.s2In ? hoursBetween(shift.s1Out, shift.s2In) : 0;
+  const specialDay = getSpecialDay(selectedDate, profile);
+  const specialDayLabel = specialDay === 'poya'
+    ? 'Poya Day'
+    : specialDay === 'saturday'
+      ? 'Saturday'
+      : specialDay === 'sunday'
+        ? 'Sunday'
+        : '';
+  const togglePoya = () => {
+    const poyaDates = profile.poyaDates || [];
+    const nextPoyaDates = poyaDates.includes(selectedDate)
+      ? poyaDates.filter((date) => date !== selectedDate)
+      : [...poyaDates, selectedDate];
+    setProfile({ ...profile, poyaDates: nextPoyaDates });
+    notify(nextPoyaDates.includes(selectedDate) ? 'Poya Day mark වුණා.' : 'Poya Day remove වුණා.');
+  };
+  const updateSpecialOtRule = (day, field, value) => {
+    const currentRules = profile.specialOtRules || DEFAULT_PROFILE.specialOtRules;
+    setProfile({
+      ...profile,
+      specialOtRules: {
+        ...currentRules,
+        [day]: {
+          ...(currentRules[day] || DEFAULT_PROFILE.specialOtRules[day]),
+          [field]: value
+        }
+      }
+    });
+  };
 
   const reportText = () => [
     `📊 *MY MONTHLY REPORT (${selectedMonth})*`,
@@ -482,6 +535,14 @@ export default function StaffPersonalApp() {
               <div className="flex items-center gap-2 bg-slate-950 border border-slate-800 rounded-2xl px-3 py-1.5"><Calendar className="w-4 h-4 text-emerald-400" /><input type="date" value={selectedDate} onChange={(event) => setSelectedDate(event.target.value)} className="bg-transparent text-sm font-semibold text-white outline-none" /></div>
               <button type="button" onClick={() => setSelectedDate((date) => shiftDate(date, 1))} aria-label="Next day" className="p-2 rounded-xl bg-slate-950 border border-slate-800 text-slate-300"><ChevronRight className="w-4 h-4" /></button>
             </div>
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2">
+              <div className="text-[11px] font-bold text-slate-400">
+                {specialDayLabel ? <span className="text-amber-300">{specialDayLabel} OT rule apply වෙයි</span> : <span>Normal weekday OT rule apply වෙයි</span>}
+              </div>
+              <button type="button" onClick={togglePoya} className={`text-[11px] font-extrabold px-3 py-1.5 rounded-xl border ${specialDay === 'poya' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-violet-300 border-violet-500/30'}`}>
+                {specialDay === 'poya' ? 'Poya ✓' : 'Mark Poya'}
+              </button>
+            </div>
             <div className="bg-gradient-to-r from-emerald-500/15 to-sky-500/15 border border-emerald-400/25 rounded-2xl p-3.5 flex items-center justify-between">
               <div><p className="text-[11px] uppercase tracking-wider text-slate-400 font-bold">{shift.isOff ? 'Status' : 'Day Total'}</p><p className="text-lg font-black text-emerald-300">{shift.isOff ? 'OFF DAY' : formatHours(dayTotal)}</p></div>
               {!shift.isOff && <div className="text-right"><p className="text-[11px] uppercase text-slate-400 font-bold">Overtime</p><p className="text-sm font-extrabold text-amber-300">+{formatHours(dayOt)}</p></div>}
@@ -539,6 +600,36 @@ export default function StaffPersonalApp() {
                 <input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
               </div>
             )}
+          </section>
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-violet-400" />Special Day OT Rules</h2>
+            {[
+              ['saturday', 'සෙනසුරාදා'],
+              ['sunday', 'ඉරිදා'],
+              ['poya', 'පෝය දවස']
+            ].map(([day, label]) => {
+              const rule = profile.specialOtRules?.[day] || DEFAULT_PROFILE.specialOtRules[day];
+              return (
+                <div key={day} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+                  <p className="text-xs font-extrabold text-violet-300">{label}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
+                    <button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+                  </div>
+                  {rule.otMode === 'time' ? (
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label>
+                      <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updateSpecialOtRule(day, 'otThresholdTime', event.target.value)} className={inputClass} />
+                    </div>
+                  ) : (
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label>
+                      <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updateSpecialOtRule(day, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </section>
           <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-sky-400" />මසික වැටුප් සැකසුම්</h2>
