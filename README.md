@@ -4,6 +4,8 @@ A personal staff roster and monthly-hours report. Shift data, profile details, a
 
 Monthly bonuses are saved separately for each month and included in that month's salary report.
 
+The app interface is available in Sinhala, Tamil, and English. Choose a language on the welcome screen or in **Settings**; the selection is saved in this browser.
+
 The PIN is a convenience lock, not secure authentication: it is stored locally in the browser, and the default PIN is `1111`. Change it in **Settings** before relying on the lock. Avoid using this app on a shared device for sensitive information.
 
 ## Run locally

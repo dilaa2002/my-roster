@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Children, cloneElement, isValidElement, useEffect, useState } from 'react';
 import {
   BarChart3, Calendar, Check, ChevronLeft, ChevronRight, Clock, Coffee, Copy,
   Download, KeyRound, Lock, MapPin, Plus, Settings, ShieldCheck, Sparkles, Upload,
@@ -6,6 +6,228 @@ import {
 } from 'lucide-react';
 
 const BRANCHES = ['Dhalugama', 'Kelaniya', 'Jude Place'];
+const LANGUAGE_KEY = 'staff_self_language_v1';
+const LANGUAGES = [
+  ['si', 'සිංහල'],
+  ['ta', 'தமிழ்'],
+  ['en', 'English']
+];
+const TRANSLATIONS = {
+  'Welcome back': ['නැවත සාදරයෙන් පිළිගනිමු', 'மீண்டும் வரவேற்கிறோம்'],
+  Language: ['භාෂාව', 'மொழி'],
+  'Personal Roster': ['පුද්ගලික වැඩ මුර සටහන', 'தனிப்பட்ட பணி அட்டவணை'],
+  'PIN ඇතුළත් කරන්න': ['PIN ඇතුළත් කරන්න', 'PIN ஐ உள்ளிடவும்'],
+  Hide: ['සඟවන්න', 'மறை'],
+  Show: ['පෙන්වන්න', 'காட்டு'],
+  'Hide PIN': ['PIN සඟවන්න', 'PIN ஐ மறை'],
+  'Show PIN': ['PIN පෙන්වන්න', 'PIN ஐ காட்டு'],
+  'Default PIN: 1111': ['පෙරනිමි PIN: 1111', 'இயல்புநிலை PIN: 1111'],
+  'Unlock Roster': ['වැඩ මුර සටහන විවෘත කරන්න', 'பணி அட்டவணையைத் திறக்கவும்'],
+  'Device එකේම සුරැකේ · Cloud sync නැත': ['මෙම උපාංගයේ පමණක් සුරැකේ · Cloud sync නැත', 'இந்தச் சாதனத்தில் மட்டும் சேமிக்கப்படும் · Cloud sync இல்லை'],
+  'Replay animation': ['සජීවිකරණය නැවත පෙන්වන්න', 'அனிமேஷனை மீண்டும் இயக்கு'],
+  'Local Vault': ['උපාංගයේ දත්ත', 'சாதனச் சேமிப்பு'],
+  Lock: ['අගුළු දමන්න', 'பூட்டவும்'],
+  'Previous day': ['පෙර දිනය', 'முந்தைய நாள்'],
+  'Next day': ['ඊළඟ දිනය', 'அடுத்த நாள்'],
+  'Poya Day': ['පෝය දිනය', 'பௌர்ணமி நாள்'],
+  'Government Holiday': ['රජයේ නිවාඩු දිනය', 'அரசு விடுமுறை'],
+  Saturday: ['සෙනසුරාදා', 'சனிக்கிழமை'],
+  Sunday: ['ඉරිදා', 'ஞாயிற்றுக்கிழமை'],
+  'Poya Day OT rule apply වෙයි': ['පෝය දිනයේ OT නීතිය ක්‍රියාත්මක වේ', 'பௌர்ணமி நாள் OT விதி பொருந்தும்'],
+  'Government Holiday OT rule apply වෙයි': ['රජයේ නිවාඩු දිනයේ OT නීතිය ක්‍රියාත්මක වේ', 'அரசு விடுமுறை OT விதி பொருந்தும்'],
+  'Saturday OT rule apply වෙයි': ['සෙනසුරාදා OT නීතිය ක්‍රියාත්මක වේ', 'சனிக்கிழமை OT விதி பொருந்தும்'],
+  'Sunday OT rule apply වෙයි': ['ඉරිදා OT නීතිය ක්‍රියාත්මක වේ', 'ஞாயிற்றுக்கிழமை OT விதி பொருந்தும்'],
+  'Normal weekday OT rule apply වෙයි': ['සාමාන්‍ය සතියේ දින OT නීතිය ක්‍රියාත්මක වේ', 'சாதாரண வாரநாள் OT விதி பொருந்தும்'],
+  Poya: ['පෝය', 'பௌர்ணமி'],
+  'Poya ✓': ['පෝය ✓', 'பௌர்ணமி ✓'],
+  Holiday: ['නිවාඩු', 'விடுமுறை'],
+  'Holiday ✓': ['නිවාඩු ✓', 'விடுமுறை ✓'],
+  'මෙම Government Holiday එකේ OT rule': ['මෙම රජයේ නිවාඩු දිනයේ OT නීතිය', 'இந்த அரசு விடுமுறைக்கான OT விதி'],
+  'පැය ගණනින්': ['පැය ගණනින්', 'மணி அடிப்படையில்'],
+  'වෙලාවින්': ['වේලාව අනුව', 'நேர அடிப்படையில்'],
+  'OT Hourly Rate (LKR)': ['OT පැයක ගාස්තුව (LKR)', 'OT மணிநேரக் கட்டணம் (LKR)'],
+  Status: ['තත්ත්වය', 'நிலை'],
+  'Day Total': ['දවසේ මුළු පැය', 'நாளின் மொத்தம்'],
+  'OFF DAY': ['නිවාඩු දිනය', 'விடுமுறை நாள்'],
+  Overtime: ['අතිකාල', 'கூடுதல் நேரம்'],
+  'OT Pay': ['OT ගෙවීම', 'OT ஊதியம்'],
+  'Full Shift': ['සම්පූර්ණ වැඩ මුරය', 'முழு பணி நேரம்'],
+  '3h Break': ['පැය 3ක විවේකය', '3 மணி இடைவேளை'],
+  'Mark OFF': ['නිවාඩු ලෙස සලකුණු කරන්න', 'விடுமுறையாகக் குறிக்கவும்'],
+  'Session 1': ['සැසිය 1', 'அமர்வு 1'],
+  'Session 2': ['සැසිය 2', 'அமர்வு 2'],
+  'Add Second Shift': ['දෙවන වැඩ මුරය එක් කරන්න', 'இரண்டாவது பணி நேரத்தைச் சேர்க்கவும்'],
+  Remove: ['ඉවත් කරන්න', 'அகற்று'],
+  In: ['පැමිණීම', 'உள்ளே'],
+  Out: ['පිටවීම', 'வெளியே'],
+  Break: ['විවේකය', 'இடைவேளை'],
+  'මාසය තෝරන්න': ['මාසය තෝරන්න', 'மாதத்தைத் தேர்ந்தெடுக்கவும்'],
+  'Worked Days': ['වැඩ කළ දින', 'வேலை செய்த நாட்கள்'],
+  'OFF Days': ['නිවාඩු දින', 'விடுமுறை நாட்கள்'],
+  'Total Hours': ['මුළු පැය', 'மொத்த மணிநேரம்'],
+  'OT Hours': ['OT පැය', 'OT மணிநேரம்'],
+  'Basic Salary': ['මූලික වැටුප', 'அடிப்படை சம்பளம்'],
+  'Monthly Bonus': ['මාසික ප්‍රසාද දීමනාව', 'மாதாந்திர போனஸ்'],
+  'Gross Salary': ['මුළු වැටුප', 'மொத்த சம்பளம்'],
+  'Copy Report': ['වාර්තාව පිටපත් කරන්න', 'அறிக்கையை நகலெடுக்கவும்'],
+  'Save PNG': ['PNG ලෙස සුරකින්න', 'PNG ஆகச் சேமிக்கவும்'],
+  'මෙම මාසයට records නැහැ.': ['මෙම මාසයට වාර්තා නැත.', 'இந்த மாதத்திற்கான பதிவுகள் இல்லை.'],
+  Settings: ['සැකසුම්', 'அமைப்புகள்'],
+  'සැකසුම් ලැයිස්තුව': ['සැකසුම් ලැයිස්තුව', 'அமைப்புகள் பட்டியல்'],
+  Profile: ['පැතිකඩ', 'சுயவிவரம்'],
+  'නම සහ branch': ['නම සහ ශාඛාව', 'பெயர் மற்றும் கிளை'],
+  'OT Rules': ['OT නීති', 'OT விதிகள்'],
+  'වැටුප් සැකසුම්': ['වැටුප් සැකසුම්', 'சம்பள அமைப்புகள்'],
+  Holidays: ['නිවාඩු', 'விடுமுறைகள்'],
+  'Government holidays': ['රජයේ නිවාඩු', 'அரசு விடுமுறைகள்'],
+  Salary: ['වැටුප', 'சம்பளம்'],
+  'Basic & bonus': ['මූලික වැටුප සහ ප්‍රසාද දීමනාව', 'அடிப்படை மற்றும் போனஸ்'],
+  Security: ['ආරක්ෂාව', 'பாதுகாப்பு'],
+  'PIN protection': ['PIN ආරක්ෂාව', 'PIN பாதுகாப்பு'],
+  Backup: ['උපස්ථය', 'காப்புப்பிரதி'],
+  'Import & export': ['ආයාත කිරීම සහ නිර්යාත කිරීම', 'இறக்குமதி மற்றும் ஏற்றுமதி'],
+  'Profile Settings': ['පැතිකඩ සැකසුම්', 'சுயவிவர அமைப்புகள்'],
+  නම: ['නම', 'பெயர்'],
+  'OT Calculate කිරීම': ['OT ගණනය කිරීම', 'OT கணக்கீடு'],
+  'OT Start Time': ['OT ආරම්භක වේලාව', 'OT தொடக்க நேரம்'],
+  'මුළු පැය ගණනෙන් පස්සේ OT': ['මෙම පැය ගණනෙන් පසු OT', 'இந்த மணிநேரத்திற்குப் பிறகு OT'],
+  'Special Day OT Rules': ['විශේෂ දින OT නීති', 'சிறப்பு நாள் OT விதிகள்'],
+  '✓ Auto Poya Calendar ON': ['✓ ස්වයංක්‍රීය පෝය දින දර්ශනය ක්‍රියාත්මකයි', '✓ தானியங்கி பௌர்ணமி நாட்காட்டி இயக்கத்தில்'],
+  'Auto Poya Calendar OFF': ['ස්වයංක්‍රීය පෝය දින දර්ශනය අක්‍රියයි', 'தானியங்கி பௌர்ணமி நாட்காட்டி முடக்கப்பட்டுள்ளது'],
+  'සෙනසුරාදා': ['සෙනසුරාදා', 'சனிக்கிழமை'],
+  'ඉරිදා': ['ඉරිදා', 'ஞாயிற்றுக்கிழமை'],
+  'පෝය දවස': ['පෝය දිනය', 'பௌர்ணமி நாள்'],
+  'Government Holiday (default)': ['රජයේ නිවාඩු (පෙරනිමි)', 'அரசு விடுமுறை (இயல்புநிலை)'],
+  'රජයේ නිවාඩු දින': ['රජයේ නිවාඩු දින', 'அரசு விடுமுறை நாட்கள்'],
+  Add: ['එක් කරන්න', 'சேர்க்கவும்'],
+  'Government holiday දින එකතු කර නැත.': ['රජයේ නිවාඩු දින එක් කර නැත.', 'அரசு விடுமுறை நாட்கள் எதுவும் சேர்க்கப்படவில்லை.'],
+  'මසික වැටුප් සැකසුම්': ['මාසික වැටුප් සැකසුම්', 'மாதாந்திர சம்பள அமைப்புகள்'],
+  'Basic Salary (LKR)': ['මූලික වැටුප (LKR)', 'அடிப்படை சம்பளம் (LKR)'],
+  Month: ['මාසය', 'மாதம்'],
+  'Bonus (LKR)': ['ප්‍රසාද දීමනාව (LKR)', 'போனஸ் (LKR)'],
+  'Add / Update Bonus': ['ප්‍රසාද දීමනාව එක් කරන්න / යාවත්කාලීන කරන්න', 'போனஸைச் சேர்க்கவும் / புதுப்பிக்கவும்'],
+  'Saved Monthly Bonuses': ['සුරැකූ මාසික ප්‍රසාද දීමනා', 'சேமித்த மாதாந்திர போனஸ்'],
+  'Change PIN': ['PIN වෙනස් කරන්න', 'PIN ஐ மாற்றவும்'],
+  'New PIN (min 4)': ['නව PIN (අවම ඉලක්කම් 4)', 'புதிய PIN (குறைந்தது 4)'],
+  Save: ['සුරකින්න', 'சேமிக்கவும்'],
+  'Export JSON': ['JSON නිර්යාත කරන්න', 'JSON ஏற்றுமதி'],
+  'Import JSON': ['JSON ආයාත කරන්න', 'JSON இறக்குமதி'],
+  Roster: ['වැඩ මුර සටහන', 'பணி அட்டவணை'],
+  'My Report': ['මගේ වාර්තාව', 'எனது அறிக்கை'],
+  'New PIN': ['නව PIN', 'புதிய PIN'],
+  'Report copy වුණා.': ['වාර්තාව පිටපත් වුණා.', 'அறிக்கை நகலெடுக்கப்பட்டது.'],
+  'Copy කරන්න බැරි වුණා.': ['පිටපත් කළ නොහැකි විය.', 'நகலெடுக்க முடியவில்லை.'],
+  'PNG එක සකස් කරන්න බැරි වුණා.': ['PNG ගොනුව සෑදිය නොහැකි විය.', 'PNG கோப்பை உருவாக்க முடியவில்லை.'],
+  'PNG download වුණා.': ['PNG ගොනුව බාගත වුණා.', 'PNG பதிவிறக்கப்பட்டது.'],
+  'Backup export වුණා.': ['උපස්ථය නිර්යාත වුණා.', 'காப்புப்பிரதி ஏற்றுமதி செய்யப்பட்டது.'],
+  'Backup restore වුණා.': ['උපස්ථය ප්‍රතිස්ථාපනය වුණා.', 'காப்புப்பிரதி மீட்டமைக்கப்பட்டது.'],
+  'Invalid backup file.': ['උපස්ථ ගොනුව වලංගු නැත.', 'காப்புப்பிரதி கோப்பு தவறானது.'],
+  'PIN එක අඩුම තරමේ අංක 4ක් වත් තියෙන්න ඕනේ.': ['PIN එකේ අවම වශයෙන් ඉලක්කම් 4ක් තිබිය යුතුයි.', 'PIN குறைந்தது 4 இலக்கங்களைக் கொண்டிருக்க வேண்டும்.'],
+  'PIN update වුණා.': ['PIN යාවත්කාලීන වුණා.', 'PIN புதுப்பிக்கப்பட்டது.'],
+  'PIN එක වැරදියි.': ['PIN එක වැරදියි.', 'PIN தவறானது.'],
+  'Local storage limit reached.': ['උපාංගයේ ගබඩා සීමාවට ළඟා වී ඇත.', 'சாதனச் சேமிப்பு வரம்பை எட்டிவிட்டது.'],
+  'Full Shift apply වුණා.': ['සම්පූර්ණ වැඩ මුරය යෙදුවා.', 'முழு பணி நேரம் பயன்படுத்தப்பட்டது.'],
+  '3h Break shift apply වුණා.': ['පැය 3ක විවේක වැඩ මුරය යෙදුවා.', '3 மணி இடைவேளை பணி நேரம் பயன்படுத்தப்பட்டது.'],
+  'OFF Day mark වුණා.': ['නිවාඩු දිනය ලෙස සලකුණු කළා.', 'விடுமுறை நாளாகக் குறிக்கப்பட்டது.'],
+  'Poya Day remove වුණා.': ['පෝය දිනය ඉවත් කළා.', 'பௌர்ணமி நாள் அகற்றப்பட்டது.'],
+  'Auto Poya remove වුණා.': ['ස්වයංක්‍රීය පෝය දිනය ඉවත් කළා.', 'தானியங்கி பௌர்ணமி நாள் அகற்றப்பட்டது.'],
+  'Poya Day mark වුණා.': ['පෝය දිනය ලෙස සලකුණු කළා.', 'பௌர்ணமி நாளாகக் குறிக்கப்பட்டது.'],
+  'Government Holiday remove වුණා.': ['රජයේ නිවාඩුව ඉවත් කළා.', 'அரசு விடுமுறை அகற்றப்பட்டது.'],
+  'Government Holiday mark වුණා.': ['රජයේ නිවාඩුව ලෙස සලකුණු කළා.', 'அரசு விடுமுறையாகக் குறிக்கப்பட்டது.'],
+  'මෙම දවසත් Government Holiday ලෙස ඇත.': ['මෙම දිනය දැනටමත් රජයේ නිවාඩුවක් ලෙස ඇත.', 'இந்த நாள் ஏற்கனவே அரசு விடுமுறையாக உள்ளது.'],
+  'Government Holiday add වුණා.': ['රජයේ නිවාඩුව එක් කළා.', 'அரசு விடுமுறை சேர்க்கப்பட்டது.'],
+  'Bonus month එකක් තෝරන්න.': ['ප්‍රසාද දීමනාව සඳහා මාසයක් තෝරන්න.', 'போனஸுக்கான மாதத்தைத் தேர்ந்தெடுக்கவும்.'],
+  'Monthly Bonus save වුණා.': ['මාසික ප්‍රසාද දීමනාව සුරැකුවා.', 'மாதாந்திர போனஸ் சேமிக்கப்பட்டது.'],
+  'Monthly Bonus remove වුණා.': ['මාසික ප්‍රසාද දීමනාව ඉවත් කළා.', 'மாதாந்திர போனஸ் அகற்றப்பட்டது.'],
+  'Report copy': ['වාර්තාව පිටපත් කරන්න', 'அறிக்கையை நகலெடுக்கவும்'],
+  'MY MONTHLY REPORT': ['මගේ මාසික වාර්තාව', 'எனது மாதாந்திர அறிக்கை'],
+  'BASIC + BONUS': ['මූලික වැටුප + ප්‍රසාද දීමනාව', 'அடிப்படை + போனஸ்'],
+  'WORKED DAYS': ['වැඩ කළ දින', 'வேலை செய்த நாட்கள்'],
+  'OFF DAYS': ['නිවාඩු දින', 'விடுமுறை நாட்கள்'],
+  'TOTAL HOURS': ['මුළු පැය', 'மொத்த மணிநேரம்'],
+  'OT HOURS': ['OT පැය', 'OT மணிநேரம்'],
+  'OT PAY': ['OT ගෙවීම', 'OT ஊதியம்'],
+  'GROSS SALARY': ['මුළු වැටුප', 'மொத்த சம்பளம்'],
+  Days: ['දින', 'நாட்கள்'],
+  Role: ['තනතුර', 'பதவி'],
+  'Local Only': ['මෙම උපාංගයේ පමණක්', 'இந்தச் சாதனத்தில் மட்டும்'],
+  saved: ['සුරැකුවා', 'சேமிக்கப்பட்டது'],
+  removed: ['ඉවත් කළා', 'அகற்றப்பட்டது'],
+  OFF: ['නිවාඩු', 'விடுமுறை']
+};
+const ENGLISH_TRANSLATIONS = {
+  'PIN ඇතුළත් කරන්න': 'Enter PIN',
+  'නම': 'Name',
+  'Device එකේම සුරැකේ · Cloud sync නැත': 'Saved on this device only · No cloud sync',
+  'Poya Day OT rule apply වෙයි': 'Poya day overtime rule applies',
+  'Government Holiday OT rule apply වෙයි': 'Government holiday overtime rule applies',
+  'Saturday OT rule apply වෙයි': 'Saturday overtime rule applies',
+  'Sunday OT rule apply වෙයි': 'Sunday overtime rule applies',
+  'Normal weekday OT rule apply වෙයි': 'Normal weekday overtime rule applies',
+  'මෙම Government Holiday එකේ OT rule': 'Overtime rule for this government holiday',
+  'පැය ගණනින්': 'By hours',
+  'වෙලාවින්': 'By time',
+  'මාසය තෝරන්න': 'Select month',
+  'සැකසුම් ලැයිස්තුව': 'Settings menu',
+  'නම සහ branch': 'Name and branch',
+  'වැටුප් සැකසුම්': 'Salary settings',
+  'රජයේ නිවාඩු දින': 'Government holidays',
+  'මසික වැටුප් සැකසුම්': 'Monthly salary settings',
+  'මුළු පැය ගණනෙන් පස්සේ OT': 'Overtime after hours',
+  'Government holiday දින එකතු කර නැත.': 'No government holidays added.',
+  'මෙම මාසයට records නැහැ.': 'No records for this month.',
+  'සෙනසුරාදා': 'Saturday',
+  'ඉරිදා': 'Sunday',
+  'පෝය දවස': 'Poya day',
+  'Bonus month එකක් තෝරන්න.': 'Select a bonus month.',
+  'PIN එක වැරදියි.': 'Incorrect PIN.',
+  'PIN එක අඩුම තරමේ අංක 4ක් වත් තියෙන්න ඕනේ.': 'PIN must be at least 4 digits.',
+  'PIN update වුණා.': 'PIN updated.',
+  'Report copy වුණා.': 'Report copied.',
+  'Copy කරන්න බැරි වුණා.': 'Unable to copy the report.',
+  'PNG එක සකස් කරන්න බැරි වුණා.': 'Unable to create the PNG.',
+  'PNG download වුණා.': 'PNG downloaded.',
+  'Backup export වුණා.': 'Backup exported.',
+  'Backup restore වුණා.': 'Backup restored.',
+  'Invalid backup file.': 'Invalid backup file.',
+  'Local storage limit reached.': 'Local storage limit reached.',
+  'Full Shift apply වුණා.': 'Full shift applied.',
+  '3h Break shift apply වුණා.': '3-hour break shift applied.',
+  'OFF Day mark වුණා.': 'Day marked as off.',
+  'Poya Day remove වුණා.': 'Poya day removed.',
+  'Auto Poya remove වුණා.': 'Automatic poya day removed.',
+  'Poya Day mark වුණා.': 'Poya day marked.',
+  'Government Holiday remove වුණා.': 'Government holiday removed.',
+  'Government Holiday mark වුණා.': 'Government holiday marked.',
+  'මෙම දවසත් Government Holiday ලෙස ඇත.': 'This date is already a government holiday.',
+  'Government Holiday add වුණා.': 'Government holiday added.',
+  'Monthly Bonus save වුණා.': 'Monthly bonus saved.',
+  'Monthly Bonus remove වුණා.': 'Monthly bonus removed.'
+};
+const translateText = (text, language) => {
+  const translation = TRANSLATIONS[text];
+  if (language === 'en') return ENGLISH_TRANSLATIONS[text] || text;
+  if (!translation) return text;
+  return language === 'si' ? translation[0] : translation[1];
+};
+const localizeTree = (node, language) => {
+  if (typeof node === 'string') {
+    const trimmed = node.trim();
+    if (!trimmed) return node;
+    const translated = translateText(trimmed, language);
+    if (translated === trimmed) return node;
+    const start = node.indexOf(trimmed);
+    return `${node.slice(0, start)}${translated}${node.slice(start + trimmed.length)}`;
+  }
+  if (Array.isArray(node)) return Children.toArray(node).map((child) => localizeTree(child, language));
+  if (!isValidElement(node)) return node;
+  const props = { ...node.props };
+  ['placeholder', 'aria-label', 'title'].forEach((attribute) => {
+    if (typeof props[attribute] === 'string') props[attribute] = translateText(props[attribute], language);
+  });
+  if (props.children !== undefined) props.children = localizeTree(props.children, language);
+  return cloneElement(node, props);
+};
 const KEYS = {
   pin: 'staff_self_pin_v1',
   profile: 'staff_self_profile_v1',
@@ -214,6 +436,33 @@ export default function StaffPersonalApp() {
     const normalizedProfile = normalizeProfile(storedProfile);
     return Math.max(0, Number(normalizedProfile.monthlyBonuses?.[today().slice(0, 7)]) || 0);
   });
+  const [language, setLanguage] = useState(() => {
+    const storedLanguage = localStorage.getItem(LANGUAGE_KEY);
+    return ['si', 'ta', 'en'].includes(storedLanguage) ? storedLanguage : 'si';
+  });
+  const t = (text) => translateText(text, language);
+  const changeLanguage = (nextLanguage) => {
+    setLanguage(nextLanguage);
+    localStorage.setItem(LANGUAGE_KEY, nextLanguage);
+  };
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+  const LanguageSelector = () => (
+    <div className="flex items-center gap-1.5 rounded-2xl border border-slate-700 bg-slate-950/90 p-1" aria-label={t('Language')}>
+      {LANGUAGES.map(([code, label]) => (
+        <button
+          key={code}
+          type="button"
+          onClick={() => changeLanguage(code)}
+          aria-pressed={language === code}
+          className={`rounded-xl px-2 py-1.5 text-[10px] font-extrabold transition ${language === code ? 'bg-emerald-400 text-slate-950' : 'text-slate-300 hover:bg-slate-800'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
 
   useEffect(() => {
     if (unlocked) return undefined;
@@ -230,7 +479,7 @@ export default function StaffPersonalApp() {
   }, [unlocked, welcomeRun]);
 
   const notify = (message) => {
-    setToast(message);
+    setToast(t(message));
     window.setTimeout(() => setToast(''), 2500);
   };
   useEffect(() => localStorage.setItem(KEYS.profile, JSON.stringify(profile)), [profile]);
@@ -238,7 +487,7 @@ export default function StaffPersonalApp() {
     try {
       localStorage.setItem(KEYS.roster, JSON.stringify(roster));
     } catch {
-      window.alert('Local storage limit reached.');
+      window.alert(t('Local storage limit reached.'));
     }
   }, [roster]);
   useEffect(() => {
@@ -448,38 +697,38 @@ export default function StaffPersonalApp() {
       }
     });
     setBonusAmount(amount);
-    notify(`${bonusMonth} Monthly Bonus save වුණා.`);
+    notify(`${bonusMonth} ${t('Monthly Bonus')} ${t('saved')}.`);
   };
   const removeMonthlyBonus = (month) => {
     const nextBonuses = { ...(profile.monthlyBonuses || {}) };
     delete nextBonuses[month];
     setProfile({ ...profile, monthlyBonuses: nextBonuses });
     if (month === bonusMonth) setBonusAmount(0);
-    notify(`${month} Monthly Bonus remove වුණා.`);
+    notify(`${month} ${t('Monthly Bonus')} ${t('removed')}.`);
   };
 
   const reportText = () => [
-    `📊 *MY MONTHLY REPORT (${selectedMonth})*`,
+    `📊 *${t('MY MONTHLY REPORT')} (${selectedMonth})*`,
     `👤 ${profile.name} (${profile.role})`,
-    `✅ Worked Days: *${monthlySummary.workedDays}*`,
-    `🔴 OFF Days: *${monthlySummary.offDays}*`,
-    `⏱️ Total Hours: *${formatHours(monthlySummary.totalHours)}*`,
-    `⚡ OT Hours: *${formatHours(monthlySummary.totalOt)}*`,
-    `💵 Basic Salary: *${formatCurrency(monthlySummary.basicSalary)}*`,
-    `🎁 Monthly Bonus: *${formatCurrency(monthlySummary.monthlyBonus)}*`,
-    `🧮 OT Pay: *${formatCurrency(monthlySummary.otPay)}*`,
-    `💰 Gross Salary: *${formatCurrency(monthlySummary.grossSalary)}*`,
+    `✅ ${t('Worked Days')}: *${monthlySummary.workedDays}*`,
+    `🔴 ${t('OFF Days')}: *${monthlySummary.offDays}*`,
+    `⏱️ ${t('Total Hours')}: *${formatHours(monthlySummary.totalHours)}*`,
+    `⚡ ${t('OT Hours')}: *${formatHours(monthlySummary.totalOt)}*`,
+    `💵 ${t('Basic Salary')}: *${formatCurrency(monthlySummary.basicSalary)}*`,
+    `🎁 ${t('Monthly Bonus')}: *${formatCurrency(monthlySummary.monthlyBonus)}*`,
+    `🧮 ${t('OT Pay')}: *${formatCurrency(monthlySummary.otPay)}*`,
+    `💰 ${t('Gross Salary')}: *${formatCurrency(monthlySummary.grossSalary)}*`,
     '',
     ...monthlySummary.logs.map((log) => log.isOff
-      ? `• ${log.date} (${log.branch}) — 🔴 OFF`
-      : `• ${log.date} (${log.branch}) — *${formatHours(log.total)}*${log.ot > 0 ? ` (+${formatHours(log.ot)} OT / ${formatCurrency(log.otPay)} OT Pay)` : ''}`)
+      ? `• ${log.date} (${log.branch}) — 🔴 ${t('OFF')}`
+      : `• ${log.date} (${log.branch}) — *${formatHours(log.total)}*${log.ot > 0 ? ` (+${formatHours(log.ot)} OT / ${formatCurrency(log.otPay)} ${t('OT Pay')})` : ''}`)
   ].join('\n');
   const copyReport = async () => {
     try {
       await navigator.clipboard.writeText(reportText());
       notify('Report copy වුණා.');
     } catch {
-      window.alert('Copy කරන්න බැරි වුණා.');
+      window.alert(t('Copy කරන්න බැරි වුණා.'));
     }
   };
   const downloadPng = () => {
@@ -491,7 +740,7 @@ export default function StaffPersonalApp() {
     canvas.height = height;
     const context = canvas.getContext('2d');
     if (!context) {
-      window.alert('PNG එක සකස් කරන්න බැරි වුණා.');
+      window.alert(t('PNG එක සකස් කරන්න බැරි වුණා.'));
       return;
     }
     context.fillStyle = '#060a10';
@@ -503,18 +752,18 @@ export default function StaffPersonalApp() {
     context.fillRect(0, 0, width, 12);
     context.fillStyle = '#34d399';
     context.font = 'bold 30px sans-serif';
-    context.fillText(`${profile.name.toUpperCase()} — PERSONAL REPORT`, 32, 64);
+    context.fillText(`${profile.name.toUpperCase()} — ${t('My Report').toUpperCase()}`, 32, 64);
     context.fillStyle = '#cbd5e1';
     context.font = 'bold 20px sans-serif';
-    context.fillText(`Month: ${selectedMonth}  •  Role: ${profile.role}  •  Local Only`, 32, 100);
+    context.fillText(`${t('Month')}: ${selectedMonth}  •  ${t('Role')}: ${profile.role}  •  ${t('Local Only')}`, 32, 100);
     const stats = [
-      ['WORKED DAYS', `${monthlySummary.workedDays} Days`],
-      ['OFF DAYS', `${monthlySummary.offDays} Days`],
-      ['TOTAL HOURS', formatHours(monthlySummary.totalHours)],
-      ['OT HOURS', formatHours(monthlySummary.totalOt)],
-      ['BASIC + BONUS', formatCurrency(monthlySummary.basicSalary + monthlySummary.monthlyBonus)],
-      ['OT PAY', formatCurrency(monthlySummary.otPay)],
-      ['GROSS SALARY', formatCurrency(monthlySummary.grossSalary)]
+      [t('WORKED DAYS'), `${monthlySummary.workedDays} ${t('Days')}`],
+      [t('OFF DAYS'), `${monthlySummary.offDays} ${t('Days')}`],
+      [t('TOTAL HOURS'), formatHours(monthlySummary.totalHours)],
+      [t('OT HOURS'), formatHours(monthlySummary.totalOt)],
+      [t('BASIC + BONUS'), formatCurrency(monthlySummary.basicSalary + monthlySummary.monthlyBonus)],
+      [t('OT PAY'), formatCurrency(monthlySummary.otPay)],
+      [t('GROSS SALARY'), formatCurrency(monthlySummary.grossSalary)]
     ];
     const cardWidth = (width - 80) / 2;
     stats.forEach(([label, value], index) => {
@@ -538,7 +787,7 @@ export default function StaffPersonalApp() {
       context.fillText(`${log.date}  •  ${log.branch}`, 46, y + 28);
       context.fillStyle = log.isOff ? '#fda4af' : '#34d399';
       context.textAlign = 'right';
-      context.fillText(log.isOff ? 'OFF' : `${formatHours(log.total)}${log.ot > 0 ? ` (+${formatHours(log.ot)} OT)` : ''}`, width - 46, y + 38);
+      context.fillText(log.isOff ? t('OFF') : `${formatHours(log.total)}${log.ot > 0 ? ` (+${formatHours(log.ot)} OT)` : ''}`, width - 46, y + 38);
       context.textAlign = 'left';
       y += rowHeight + 10;
     });
@@ -569,7 +818,7 @@ export default function StaffPersonalApp() {
         if (parsed.rosterData && typeof parsed.rosterData === 'object' && !Array.isArray(parsed.rosterData)) setRoster(parsed.rosterData);
         notify('Backup restore වුණා.');
       } catch {
-        window.alert('Invalid backup file.');
+        window.alert(t('Invalid backup file.'));
       } finally {
         event.target.value = '';
       }
@@ -579,7 +828,7 @@ export default function StaffPersonalApp() {
   const savePin = () => {
     const clean = newPin.trim();
     if (clean.length < 4) {
-      window.alert('PIN එක අඩුම තරමේ අංක 4ක් වත් තියෙන්න ඕනේ.');
+      window.alert(t('PIN එක අඩුම තරමේ අංක 4ක් වත් තියෙන්න ඕනේ.'));
       return;
     }
     setPin(clean);
@@ -595,7 +844,7 @@ export default function StaffPersonalApp() {
       setPinInput('');
       setPinError('');
     } else {
-      setPinError('PIN එක වැරදියි.');
+      setPinError(t('PIN එක වැරදියි.'));
     }
   };
   const lock = () => {
@@ -605,8 +854,11 @@ export default function StaffPersonalApp() {
   };
 
   if (!unlocked) {
-    return (
+    return localizeTree((
       <div key={welcomeRun} className="welcome-scene">
+        <div className="absolute top-4 left-1/2 z-10 -translate-x-1/2">
+          <LanguageSelector />
+        </div>
         <svg className={`splash-wrap ${welcomeStage !== 'walk' ? 'active' : ''}`} viewBox="0 0 400 400" aria-hidden="true">
           <path d="M200 28c24 0 28 38 48 44s40-26 60-12-8 46 6 62 48-6 58 18-32 34-30 56 38 30 28 54-46 2-58 20 12 46-12 60-38-24-58-16-14 48-40 48-24-38-46-42-42 28-62 12 10-44-6-60-50 4-58-20 34-32 32-54-38-32-26-56 46 0 58-18-10-46 14-58 38 24 58 16 14-52 38-52z" fill="#f59e0b" stroke="#b45309" strokeWidth="5" />
           <circle cx="80" cy="86" r="10" fill="#fbbf24" />
@@ -650,7 +902,7 @@ export default function StaffPersonalApp() {
           <div className="login-card-heading">
             <div className="welcome-lock"><Lock className="w-6 h-6" /></div>
             <h1>Welcome back</h1>
-            <p>{profile.name} · Personal Roster</p>
+            <p>{profile.name} · {t('Personal Roster')}</p>
           </div>
           <form onSubmit={unlock}>
             <label className="pin-label" htmlFor="welcome-pin">PIN</label>
@@ -667,7 +919,7 @@ export default function StaffPersonalApp() {
 
         <button type="button" className="replay-btn" onClick={() => { setWelcomeStage('walk'); setWelcomeRun((run) => run + 1); }}>Replay animation</button>
       </div>
-    );
+    ), language);
   }
 
   const inputClass = 'w-full bg-slate-950 border border-slate-800 focus:border-emerald-400 outline-none rounded-2xl px-3 py-2.5 text-xs font-semibold text-white';
@@ -687,13 +939,13 @@ export default function StaffPersonalApp() {
   );
   const tabClass = (tab, selectedColor) => `app-tab flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-[10px] font-extrabold transition ${activeTab === tab ? `${selectedColor} bg-white/5 active` : 'text-slate-400 hover:text-slate-200'}`;
 
-  return (
+  return localizeTree((
     <div className="app-shell min-h-screen bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950 text-slate-100 pb-28">
       <header className="app-header sticky top-0 z-20 bg-slate-950/80 backdrop-blur-xl border-b border-slate-800/80 px-4 py-3.5">
         <div className="max-w-lg mx-auto flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="app-avatar w-9 h-9 rounded-2xl bg-gradient-to-br from-emerald-400 to-sky-500 text-slate-950 font-black text-sm flex items-center justify-center">{(profile.name || 'U').slice(0, 1).toUpperCase()}</div>
-            <div><h1 className="text-sm font-extrabold text-white">{profile.name}</h1><p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1"><Sparkles className="w-3 h-3" />{profile.role} • Local Vault</p></div>
+            <div><h1 className="text-sm font-extrabold text-white">{profile.name}</h1><p className="text-[11px] text-emerald-400 font-medium flex items-center gap-1"><Sparkles className="w-3 h-3" />{profile.role} • {t('Local Vault')}</p></div>
           </div>
           <button type="button" onClick={lock} className="app-button text-xs bg-slate-900 border border-slate-700 text-amber-300 px-3 py-1.5 rounded-xl font-bold flex items-center gap-1.5"><Lock className="w-3.5 h-3.5" />Lock</button>
         </div>
@@ -709,7 +961,7 @@ export default function StaffPersonalApp() {
             </div>
             <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2">
               <div className="text-[11px] font-bold text-slate-400">
-                {specialDayLabel ? <span className="text-amber-300">{specialDayLabel} OT rule apply වෙයි</span> : <span>Normal weekday OT rule apply වෙයි</span>}
+                {specialDayLabel ? <span className="text-amber-300">{t(`${specialDayLabel} OT rule apply වෙයි`)}</span> : <span>Normal weekday OT rule apply වෙයි</span>}
               </div>
               <div className="flex gap-1.5">
                 <button type="button" onClick={togglePoya} className={`text-[11px] font-extrabold px-2.5 py-1.5 rounded-xl border ${specialDay === 'poya' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-900 text-violet-300 border-violet-500/30'}`}>
@@ -779,6 +1031,10 @@ export default function StaffPersonalApp() {
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>          {!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}{!log.isOff && log.otPay > 0 && <p className="text-[10px] text-sky-300 font-bold">{formatCurrency(log.otPay)} OT Pay</p>}</div></div>)}</div>
         </div>}
         {activeTab === 'settings' && <div className="space-y-3.5">
+          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 flex items-center justify-between gap-3">
+            <span className="text-xs font-extrabold text-slate-200">Language</span>
+            <LanguageSelector />
+          </section>
           <section className="settings-category-list bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5">
             <div className="mb-3 flex items-center justify-between">
               <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Settings</p><h2 className="text-sm font-extrabold text-white">සැකසුම් ලැයිස්තුව</h2></div>
@@ -886,5 +1142,5 @@ export default function StaffPersonalApp() {
         <button type="button" onClick={() => setActiveTab('settings')} className={tabClass('settings', 'text-amber-400')}><Settings className="w-5 h-5" />Settings</button>
       </nav>
     </div>
-  );
+  ), language);
 }
