@@ -196,6 +196,7 @@ export default function StaffPersonalApp() {
   const [secondShiftOpen, setSecondShiftOpen] = useState(false);
   const [newPin, setNewPin] = useState('');
   const [newPublicHolidayDate, setNewPublicHolidayDate] = useState(today);
+  const [settingsCategory, setSettingsCategory] = useState('profile');
   const [toast, setToast] = useState('');
 
   useEffect(() => {
@@ -735,116 +736,78 @@ export default function StaffPersonalApp() {
           <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5 space-y-2">{monthlySummary.logs.length === 0 ? <p className="text-xs text-slate-400 text-center py-6">මෙම මාසයට records නැහැ.</p> : monthlySummary.logs.map((log) => <div key={log.date} className="bg-slate-950/90 border border-slate-800/80 rounded-2xl p-3 flex justify-between items-center text-xs"><div className="space-y-0.5"><p className="font-bold text-white">{log.date} • <span className="text-sky-300">{log.branch}</span></p>{!log.isOff && log.sessions.map((session) => <p key={session} className="text-[11px] text-slate-400">{session}</p>)}</div><div className="text-right"><span className={`font-black ${log.isOff ? 'text-rose-400' : 'text-emerald-400'}`}>{log.isOff ? 'OFF' : formatHours(log.total)}</span>          {!log.isOff && log.ot > 0 && <p className="text-[10px] text-amber-300 font-bold">+{formatHours(log.ot)} OT</p>}{!log.isOff && log.otPay > 0 && <p className="text-[10px] text-sky-300 font-bold">{formatCurrency(log.otPay)} OT Pay</p>}</div></div>)}</div>
         </div>}
         {activeTab === 'settings' && <div className="space-y-3.5">
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><User className="w-4 h-4 text-emerald-400" />Profile Settings</h2><input type="text" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} placeholder="නම" className={inputClass} /><select value={profile.defaultBranch} onChange={(event) => setProfile({ ...profile, defaultBranch: event.target.value })} className={inputClass}>{BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}</select></section>
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
-            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Clock className="w-4 h-4 text-amber-400" />OT Calculate කිරීම</h2>
+          <section className="settings-category-list bg-slate-900/75 border border-slate-800/90 rounded-3xl p-3.5">
+            <div className="mb-3 flex items-center justify-between">
+              <div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Settings</p><h2 className="text-sm font-extrabold text-white">සැකසුම් ලැයිස්තුව</h2></div>
+              <Settings className="h-5 w-5 text-amber-400" />
+            </div>
             <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setProfile({ ...profile, otMode: 'hours' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'hours' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
-              <button type="button" onClick={() => setProfile({ ...profile, otMode: 'time' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'time' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+              {[
+                ['profile', 'Profile', 'නම සහ branch', User, 'emerald'],
+                ['ot', 'OT Rules', 'වැටුප් සැකසුම්', Clock, 'amber'],
+                ['holidays', 'Holidays', 'Government holidays', Calendar, 'rose'],
+                ['salary', 'Salary', 'Basic & bonus', BarChart3, 'sky'],
+                ['security', 'Security', 'PIN protection', KeyRound, 'violet'],
+                ['data', 'Backup', 'Import & export', ShieldCheck, 'cyan']
+              ].map(([category, title, subtitle, Icon, color]) => (
+                <button key={category} type="button" onClick={() => setSettingsCategory(category)} className={`settings-category-card flex min-h-20 items-center gap-2.5 rounded-2xl border p-3 text-left transition ${settingsCategory === category ? 'border-white/30 bg-slate-800/80' : 'border-slate-800 bg-slate-950/70 hover:border-slate-700'}`}>
+                  <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-${color}-300 bg-slate-800/80`}><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0"><span className="block text-xs font-extrabold text-white">{title}</span><span className="mt-0.5 block truncate text-[10px] font-medium text-slate-400">{subtitle}</span></span>
+                </button>
+              ))}
             </div>
-            {profile.otMode === 'time' ? (
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label>
-                <input type="time" value={profile.otThresholdTime || '21:00'} onChange={(event) => setProfile({ ...profile, otThresholdTime: event.target.value })} className={inputClass} />
-              </div>
-            ) : (
-              <div className="space-y-1">
-                <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label>
-                <input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
-              </div>
-            )}
           </section>
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
-            <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-violet-400" />Special Day OT Rules</h2>
-            <button type="button" onClick={() => setProfile({ ...profile, autoPoyaEnabled: profile.autoPoyaEnabled === false, poyaExcludedDates: profile.autoPoyaEnabled === false ? (profile.poyaExcludedDates || []) : [] })} className={`w-full border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.autoPoyaEnabled !== false ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>
-              {profile.autoPoyaEnabled !== false ? '✓ Auto Poya Calendar ON' : 'Auto Poya Calendar OFF'}
-            </button>
-            {[
-              ['saturday', 'සෙනසුරාදා'],
-              ['sunday', 'ඉරිදා'],
-              ['poya', 'පෝය දවස'],
-              ['publicHoliday', 'Government Holiday (default)']
-            ].map(([day, label]) => {
-              const rule = profile.specialOtRules?.[day] || DEFAULT_PROFILE.specialOtRules[day];
-              return (
-                <div key={day} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
+
+          {settingsCategory === 'profile' && <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><User className="w-4 h-4 text-emerald-400" />Profile Settings</h2><input type="text" value={profile.name} onChange={(event) => setProfile({ ...profile, name: event.target.value })} placeholder="නම" className={inputClass} /><select value={profile.defaultBranch} onChange={(event) => setProfile({ ...profile, defaultBranch: event.target.value })} className={inputClass}>{BRANCHES.map((branch) => <option key={branch} value={branch} className="bg-slate-900">{branch}</option>)}</select></section>}
+
+          {settingsCategory === 'ot' && <>
+            <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+              <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Clock className="w-4 h-4 text-amber-400" />OT Calculate කිරීම</h2>
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" onClick={() => setProfile({ ...profile, otMode: 'hours' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'hours' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
+                <button type="button" onClick={() => setProfile({ ...profile, otMode: 'time' })} className={`border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.otMode === 'time' ? 'bg-amber-400 text-slate-950 border-amber-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
+              </div>
+              {profile.otMode === 'time' ? <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label><input type="time" value={profile.otThresholdTime || '21:00'} onChange={(event) => setProfile({ ...profile, otThresholdTime: event.target.value })} className={inputClass} /></div> : <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label><input type="number" min="0" step="0.5" value={profile.otThresholdHours ?? 8} onChange={(event) => setProfile({ ...profile, otThresholdHours: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>}
+            </section>
+            <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+              <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-violet-400" />Special Day OT Rules</h2>
+              <button type="button" onClick={() => setProfile({ ...profile, autoPoyaEnabled: profile.autoPoyaEnabled === false, poyaExcludedDates: profile.autoPoyaEnabled === false ? (profile.poyaExcludedDates || []) : [] })} className={`w-full border rounded-2xl px-3 py-2.5 text-xs font-bold ${profile.autoPoyaEnabled !== false ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>{profile.autoPoyaEnabled !== false ? '✓ Auto Poya Calendar ON' : 'Auto Poya Calendar OFF'}</button>
+              {[
+                ['saturday', 'සෙනසුරාදා'],
+                ['sunday', 'ඉරිදා'],
+                ['poya', 'පෝය දවස'],
+                ['publicHoliday', 'Government Holiday (default)']
+              ].map(([day, label]) => {
+                const rule = profile.specialOtRules?.[day] || DEFAULT_PROFILE.specialOtRules[day];
+                return <div key={day} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
                   <p className="text-xs font-extrabold text-violet-300">{label}</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
-                    <button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
-                  </div>
-                  {rule.otMode === 'time' ? (
-                    <div className="space-y-1">
-                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label>
-                      <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updateSpecialOtRule(day, 'otThresholdTime', event.target.value)} className={inputClass} />
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label>
-                      <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updateSpecialOtRule(day, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
-                    </div>
-                  )}
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Normal Day OT Hourly Rate (LKR)</label>
-                    <input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updateSpecialOtRule(day, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+                  <div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button><button type="button" onClick={() => updateSpecialOtRule(day, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-violet-400 text-slate-950 border-violet-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button></div>
+                  {rule.otMode === 'time' ? <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Start Time</label><input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updateSpecialOtRule(day, 'otThresholdTime', event.target.value)} className={inputClass} /></div> : <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">මුළු පැය ගණනෙන් පස්සේ OT</label><input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updateSpecialOtRule(day, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} /></div>}
+                  <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Hourly Rate (LKR)</label><input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updateSpecialOtRule(day, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} /></div>
+                </div>;
+              })}
+            </section>
+          </>}
+
+          {settingsCategory === 'holidays' && <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><Calendar className="w-4 h-4 text-rose-400" />රජයේ නිවාඩු දින</h2>
-            <div className="flex gap-2">
-              <input type="date" value={newPublicHolidayDate} onChange={(event) => setNewPublicHolidayDate(event.target.value)} className={`flex-1 ${inputClass}`} />
-              <button type="button" onClick={addPublicHoliday} className="bg-rose-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Add</button>
-            </div>
-            {(profile.publicHolidayDates || []).length === 0 ? (
-              <p className="text-[11px] text-slate-500 text-center py-3">Government holiday දින එකතු කර නැත.</p>
-            ) : (
-              <div className="space-y-2">
-                {[...(profile.publicHolidayDates || [])].sort().map((date) => {
-                  const rule = profile.publicHolidayOtRules?.[date]
-                    || profile.specialOtRules?.publicHoliday
-                    || DEFAULT_PROFILE.specialOtRules.publicHoliday;
-                  return (
-                    <div key={date} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-extrabold text-rose-300">{date}</p>
-                        <button type="button" onClick={() => removePublicHoliday(date)} className="text-xs text-rose-400 flex items-center gap-1 font-bold"><X className="w-3.5 h-3.5" />Remove</button>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button>
-                        <button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button>
-                      </div>
-                      {rule.otMode === 'time' ? (
-                        <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdTime', event.target.value)} className={inputClass} />
-                      ) : (
-                        <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
-                      )}
-                      <input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updatePublicHolidayRule(date, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} placeholder="OT Hourly Rate (LKR)" />
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
+            <div className="flex gap-2"><input type="date" value={newPublicHolidayDate} onChange={(event) => setNewPublicHolidayDate(event.target.value)} className={`flex-1 ${inputClass}`} /><button type="button" onClick={addPublicHoliday} className="bg-rose-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Plus className="w-3.5 h-3.5" />Add</button></div>
+            {(profile.publicHolidayDates || []).length === 0 ? <p className="text-[11px] text-slate-500 text-center py-3">Government holiday දින එකතු කර නැත.</p> : <div className="space-y-2">{[...(profile.publicHolidayDates || [])].sort().map((date) => {
+              const rule = profile.publicHolidayOtRules?.[date] || profile.specialOtRules?.publicHoliday || DEFAULT_PROFILE.specialOtRules.publicHoliday;
+              return <div key={date} className="rounded-2xl border border-slate-800 bg-slate-950/70 p-3 space-y-2.5"><div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold text-rose-300">{date}</p><button type="button" onClick={() => removePublicHoliday(date)} className="text-xs text-rose-400 flex items-center gap-1 font-bold"><X className="w-3.5 h-3.5" />Remove</button></div><div className="grid grid-cols-2 gap-2"><button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'hours')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'hours' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>පැය ගණනින්</button><button type="button" onClick={() => updatePublicHolidayRule(date, 'otMode', 'time')} className={`border rounded-xl px-2 py-2 text-[11px] font-bold ${rule.otMode === 'time' ? 'bg-rose-400 text-slate-950 border-rose-300' : 'bg-slate-950 text-slate-300 border-slate-800'}`}>වෙලාවින්</button></div>{rule.otMode === 'time' ? <input type="time" value={rule.otThresholdTime || '21:00'} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdTime', event.target.value)} className={inputClass} /> : <input type="number" min="0" step="0.5" value={rule.otThresholdHours ?? 8} onChange={(event) => updatePublicHolidayRule(date, 'otThresholdHours', Math.max(0, Number(event.target.value) || 0))} className={inputClass} />}<input type="number" min="0" step="0.01" value={rule.otHourlyRate ?? 0} onChange={(event) => updatePublicHolidayRule(date, 'otHourlyRate', Math.max(0, Number(event.target.value) || 0))} className={inputClass} placeholder="OT Hourly Rate (LKR)" /></div>;
+            })}</div>}
+          </section>}
+
+          {settingsCategory === 'salary' && <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-sky-400" />මසික වැටුප් සැකසුම්</h2>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Basic Salary (LKR)</label>
-              <input type="number" min="0" step="0.01" value={profile.basicSalary ?? 0} onChange={(event) => setProfile({ ...profile, basicSalary: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Monthly Bonus (LKR)</label>
-              <input type="number" min="0" step="0.01" value={profile.monthlyBonus ?? 0} onChange={(event) => setProfile({ ...profile, monthlyBonus: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
-            </div>
-            <div className="space-y-1">
-              <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Hourly Rate (LKR)</label>
-              <input type="number" min="0" step="0.01" value={profile.otHourlyRate ?? 0} onChange={(event) => setProfile({ ...profile, otHourlyRate: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} />
-            </div>
-          </section>
-          <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-amber-400" />Change PIN</h2><div className="flex gap-2"><input type="password" inputMode="numeric" value={newPin} onChange={(event) => setNewPin(event.target.value)} placeholder="New PIN (min 4)" className={`flex-1 ${inputClass}`} /><button type="button" onClick={savePin} className="bg-emerald-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Check className="w-3.5 h-3.5" />Save</button></div></section>
-          <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 grid grid-cols-2 gap-2.5"><button type="button" onClick={exportBackup} className="bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Export JSON</button><label className="bg-slate-950 border border-sky-500/30 text-sky-300 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Import JSON<input type="file" accept="application/json,.json" onChange={importBackup} className="hidden" /></label></div>
+            <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Basic Salary (LKR)</label><input type="number" min="0" step="0.01" value={profile.basicSalary ?? 0} onChange={(event) => setProfile({ ...profile, basicSalary: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
+            <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Monthly Bonus (LKR)</label><input type="number" min="0" step="0.01" value={profile.monthlyBonus ?? 0} onChange={(event) => setProfile({ ...profile, monthlyBonus: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
+            <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Hourly Rate (LKR)</label><input type="number" min="0" step="0.01" value={profile.otHourlyRate ?? 0} onChange={(event) => setProfile({ ...profile, otHourlyRate: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
+          </section>}
+
+          {settingsCategory === 'security' && <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3"><h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><KeyRound className="w-4 h-4 text-violet-400" />Change PIN</h2><div className="flex gap-2"><input type="password" inputMode="numeric" value={newPin} onChange={(event) => setNewPin(event.target.value)} placeholder="New PIN (min 4)" className={`flex-1 ${inputClass}`} /><button type="button" onClick={savePin} className="bg-emerald-400 text-slate-950 font-extrabold px-4 rounded-2xl text-xs flex items-center gap-1"><Check className="w-3.5 h-3.5" />Save</button></div></section>}
+
+          {settingsCategory === 'data' && <div className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 grid grid-cols-2 gap-2.5"><button type="button" onClick={exportBackup} className="bg-gradient-to-r from-sky-400 to-cyan-400 text-slate-950 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5"><Download className="w-4 h-4" />Export JSON</button><label className="bg-slate-950 border border-sky-500/30 text-sky-300 font-extrabold py-3 rounded-2xl text-xs flex items-center justify-center gap-1.5 cursor-pointer"><Upload className="w-4 h-4" />Import JSON<input type="file" accept="application/json,.json" onChange={importBackup} className="hidden" /></label></div>}
         </div>}
       </main>
       <nav className="fixed bottom-3 left-1/2 -translate-x-1/2 w-[calc(100%-2rem)] max-w-md bg-slate-900/90 backdrop-blur-xl border border-slate-800/90 rounded-2xl shadow-2xl flex justify-around py-2 px-1">
