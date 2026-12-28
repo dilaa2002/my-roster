@@ -179,6 +179,16 @@ const readStored = (key, fallback) => {
     return fallback;
   }
 };
+const normalizeProfile = (storedProfile) => {
+  const normalized = { ...DEFAULT_PROFILE, ...storedProfile };
+  const monthlyBonuses = storedProfile?.monthlyBonuses;
+  normalized.monthlyBonuses = monthlyBonuses
+    && typeof monthlyBonuses === 'object'
+    && !Array.isArray(monthlyBonuses)
+    ? monthlyBonuses
+    : { [today().slice(0, 7)]: Math.max(0, Number(storedProfile?.monthlyBonus) || 0) };
+  return normalized;
+};
 
 export default function StaffPersonalApp() {
   const [pin, setPin] = useState(() => localStorage.getItem(KEYS.pin) || '1111');
@@ -188,7 +198,7 @@ export default function StaffPersonalApp() {
   const [showPin, setShowPin] = useState(false);
   const [welcomeStage, setWelcomeStage] = useState('walk');
   const [welcomeRun, setWelcomeRun] = useState(0);
-  const [profile, setProfile] = useState(() => readStored(KEYS.profile, DEFAULT_PROFILE));
+  const [profile, setProfile] = useState(() => normalizeProfile(readStored(KEYS.profile, DEFAULT_PROFILE)));
   const [roster, setRoster] = useState(() => readStored(KEYS.roster, {}));
   const [activeTab, setActiveTab] = useState('roster');
   const [selectedDate, setSelectedDate] = useState(today);
@@ -198,6 +208,12 @@ export default function StaffPersonalApp() {
   const [newPublicHolidayDate, setNewPublicHolidayDate] = useState(today);
   const [settingsCategory, setSettingsCategory] = useState('profile');
   const [toast, setToast] = useState('');
+  const [bonusMonth, setBonusMonth] = useState(() => today().slice(0, 7));
+  const [bonusAmount, setBonusAmount] = useState(() => {
+    const storedProfile = readStored(KEYS.profile, DEFAULT_PROFILE);
+    const normalizedProfile = normalizeProfile(storedProfile);
+    return Math.max(0, Number(normalizedProfile.monthlyBonuses?.[today().slice(0, 7)]) || 0);
+  });
 
   useEffect(() => {
     if (unlocked) return undefined;
@@ -305,7 +321,7 @@ export default function StaffPersonalApp() {
       });
     });
     const basicSalary = Math.max(0, Number(profile.basicSalary) || 0);
-    const monthlyBonus = Math.max(0, Number(profile.monthlyBonus) || 0);
+    const monthlyBonus = Math.max(0, Number(profile.monthlyBonuses?.[selectedMonth]) || 0);
     const otHourlyRate = Math.max(0, Number(profile.otHourlyRate) || 0);
     const grossSalary = basicSalary + monthlyBonus + otPay;
     return { workedDays, offDays, totalHours, totalOt, logs, basicSalary, monthlyBonus, otHourlyRate, otPay, grossSalary };
@@ -413,6 +429,33 @@ export default function StaffPersonalApp() {
         }
       }
     });
+  };
+  const selectBonusMonth = (month) => {
+    setBonusMonth(month);
+    setBonusAmount(Math.max(0, Number(profile.monthlyBonuses?.[month]) || 0));
+  };
+  const saveMonthlyBonus = () => {
+    if (!bonusMonth) {
+      notify('Bonus month එකක් තෝරන්න.');
+      return;
+    }
+    const amount = Math.max(0, Number(bonusAmount) || 0);
+    setProfile({
+      ...profile,
+      monthlyBonuses: {
+        ...(profile.monthlyBonuses || {}),
+        [bonusMonth]: amount
+      }
+    });
+    setBonusAmount(amount);
+    notify(`${bonusMonth} Monthly Bonus save වුණා.`);
+  };
+  const removeMonthlyBonus = (month) => {
+    const nextBonuses = { ...(profile.monthlyBonuses || {}) };
+    delete nextBonuses[month];
+    setProfile({ ...profile, monthlyBonuses: nextBonuses });
+    if (month === bonusMonth) setBonusAmount(0);
+    notify(`${month} Monthly Bonus remove වුණා.`);
   };
 
   const reportText = () => [
@@ -522,7 +565,7 @@ export default function StaffPersonalApp() {
     reader.onload = () => {
       try {
         const parsed = JSON.parse(reader.result);
-        if (parsed.profile && typeof parsed.profile === 'object') setProfile({ ...DEFAULT_PROFILE, ...parsed.profile });
+        if (parsed.profile && typeof parsed.profile === 'object') setProfile(normalizeProfile(parsed.profile));
         if (parsed.rosterData && typeof parsed.rosterData === 'object' && !Array.isArray(parsed.rosterData)) setRoster(parsed.rosterData);
         notify('Backup restore වුණා.');
       } catch {
@@ -801,7 +844,34 @@ export default function StaffPersonalApp() {
           {settingsCategory === 'salary' && <section className="bg-slate-900/75 border border-slate-800/90 rounded-3xl p-4 space-y-3">
             <h2 className="text-xs font-extrabold text-white flex items-center gap-1.5"><BarChart3 className="w-4 h-4 text-sky-400" />මසික වැටුප් සැකසුම්</h2>
             <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Basic Salary (LKR)</label><input type="number" min="0" step="0.01" value={profile.basicSalary ?? 0} onChange={(event) => setProfile({ ...profile, basicSalary: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
-            <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Monthly Bonus (LKR)</label><input type="number" min="0" step="0.01" value={profile.monthlyBonus ?? 0} onChange={(event) => setProfile({ ...profile, monthlyBonus: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
+            <div className="rounded-2xl border border-fuchsia-400/20 bg-fuchsia-500/5 p-3 space-y-2.5">
+              <p className="text-xs font-extrabold text-fuchsia-300">Monthly Bonus</p>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Month</label>
+                  <input type="month" value={bonusMonth} onChange={(event) => selectBonusMonth(event.target.value)} className={inputClass} />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Bonus (LKR)</label>
+                  <input type="number" min="0" step="0.01" value={bonusAmount} onChange={(event) => setBonusAmount(Math.max(0, Number(event.target.value) || 0))} className={inputClass} />
+                </div>
+              </div>
+              <button type="button" onClick={saveMonthlyBonus} className="w-full bg-fuchsia-400 text-slate-950 text-xs font-extrabold py-2.5 rounded-2xl">Add / Update Bonus</button>
+            </div>
+            {Object.keys(profile.monthlyBonuses || {}).filter((month) => Number(profile.monthlyBonuses[month]) > 0).sort().length > 0 && (
+              <div className="space-y-2">
+                <p className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">Saved Monthly Bonuses</p>
+                {Object.keys(profile.monthlyBonuses || {}).filter((month) => Number(profile.monthlyBonuses[month]) > 0).sort().reverse().map((month) => (
+                  <div key={month} className="flex items-center justify-between rounded-2xl border border-slate-800 bg-slate-950/70 px-3 py-2.5">
+                    <button type="button" onClick={() => selectBonusMonth(month)} className="text-left">
+                      <p className="text-xs font-extrabold text-white">{month}</p>
+                      <p className="mt-0.5 text-[11px] font-bold text-fuchsia-300">{formatCurrency(profile.monthlyBonuses[month])}</p>
+                    </button>
+                    <button type="button" onClick={() => removeMonthlyBonus(month)} className="text-xs text-rose-400 flex items-center gap-1 font-bold"><X className="w-3.5 h-3.5" />Remove</button>
+                  </div>
+                ))}
+              </div>
+            )}
             <div className="space-y-1"><label className="text-[10px] uppercase tracking-wider text-slate-400 font-bold pl-1">OT Hourly Rate (LKR)</label><input type="number" min="0" step="0.01" value={profile.otHourlyRate ?? 0} onChange={(event) => setProfile({ ...profile, otHourlyRate: Math.max(0, Number(event.target.value) || 0) })} className={inputClass} /></div>
           </section>}
 
